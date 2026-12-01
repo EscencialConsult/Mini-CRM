@@ -32,6 +32,7 @@ import { publicarAcceso, type CredencialesCuenta } from "./acceso";
 import { PlanesInput } from "./PlanesInput";
 import { PLANES } from "./planes";
 import { SeccionPrueba } from "./SeccionPrueba";
+import { SeccionWhatsapp } from "./SeccionWhatsapp";
 import { buscarTelefono } from "./telefonos";
 import {
   marcarAltaHecha,
@@ -515,6 +516,9 @@ export const CuentaFormDialog = ({
           </SeccionFormulario>
           <SeccionFormulario titulo="Acceso del titular">
             <AccesoTitular />
+          </SeccionFormulario>
+          <SeccionFormulario titulo="WhatsApp">
+            <SeccionWhatsapp />
           </SeccionFormulario>
           <SeccionFormulario titulo="La empresa">
             <CampoNombre />

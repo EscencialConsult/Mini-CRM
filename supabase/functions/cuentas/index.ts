@@ -14,6 +14,15 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
+import {
+  camposMezclados,
+  decidirVinculo,
+  leerPedidoWhatsapp,
+  numerosPorCuenta,
+  publicarNumero,
+  type FilaNumero,
+} from "./whatsapp.ts";
+
 type Modulo =
   | "panel"
   | "clientes"
@@ -411,12 +420,48 @@ const todosLosUsuarios = async (): Promise<UsuarioResumen[]> => {
   }
 };
 
+// Nunca se pide webhook_secreto: la plataforma no lo necesita y no debe salir de la base
+const COLUMNAS_NUMERO = "id, cuenta_id, numero, kapso_numero_id, activo";
+type FilaNumeroCuenta = Record<string, unknown> & { id: number; cuenta_id: number };
+
+/** Los números de WhatsApp de todas las cuentas, de a páginas. */
+const todosLosNumeros = async (): Promise<FilaNumeroCuenta[]> => {
+  const filas: FilaNumeroCuenta[] = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await admin
+      .from("whatsapp_numeros")
+      .select(COLUMNAS_NUMERO)
+      .order("id")
+      .range(desde, desde + 999)
+      .returns<FilaNumeroCuenta[]>();
+    if (error) throw new HttpError(500, "No se pudieron leer los números de WhatsApp", "list_failed");
+    filas.push(...(data ?? []));
+    if ((data ?? []).length < 1000) return filas;
+  }
+};
+
+const numerosDeCuenta = async (cuentaId: number) => {
+  const { data, error } = await admin
+    .from("whatsapp_numeros")
+    .select(COLUMNAS_NUMERO)
+    .eq("cuenta_id", cuentaId)
+    .order("id")
+    .returns<Record<string, unknown>[]>();
+  if (error) throw new HttpError(500, "No se pudieron leer los números de WhatsApp", "list_failed");
+  return (data ?? []).map(publicarNumero);
+};
+
 const listarCuentas = async () => {
-  const [{ data: cuentas, error }, usuarios] = await Promise.all([
+  const [{ data: cuentas, error }, usuarios, numeros] = await Promise.all([
     admin.from("cuentas").select(COLUMNAS_CUENTA).order("id").returns<Cuenta[]>(),
     todosLosUsuarios(),
+    todosLosNumeros(),
   ]);
   if (error) throw new HttpError(500, "No se pudieron leer las cuentas", "list_failed");
+  const porCuenta = numerosPorCuenta(
+    (cuentas ?? []).map((cuenta) => cuenta.id),
+    numeros,
+  );
 
   return (cuentas ?? []).map((cuenta) => {
     const propios = usuarios.filter((usuario) => usuario.cuenta_id === cuenta.id);
@@ -427,6 +472,7 @@ const listarCuentas = async () => {
       titular: titular
         ? { id: titular.id, nombre: titular.nombre, apellido: titular.apellido, email: titular.email }
         : null,
+      whatsapp_numeros: porCuenta.get(cuenta.id) ?? [],
     };
   });
 };
@@ -552,8 +598,138 @@ const restablecerClave = async (actor: Plataforma, cuenta: Cuenta, body: Record<
   return cuenta;
 };
 
+/** Filas con ese ID de Kapso (de cualquier cuenta, activas o no). */
+const filasConKapsoId = async (kapsoNumeroId: string): Promise<FilaNumero[]> => {
+  const { data, error } = await admin
+    .from("whatsapp_numeros")
+    .select("id, cuenta_id, kapso_numero_id, activo")
+    .eq("kapso_numero_id", kapsoNumeroId)
+    .returns<FilaNumero[]>();
+  if (error) throw new HttpError(500, "No se pudo comprobar el número de WhatsApp", "whatsapp_failed");
+  return data ?? [];
+};
+
+const secretoAleatorio = () => {
+  // La columna es NOT NULL y hoy no se usa (el webhook de Kapso se firma con un secreto del proyecto)
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
+const numeroEnOtraCuenta = async (cuentaId: number) => {
+  const { data } = await admin.from("cuentas").select("nombre").eq("id", cuentaId).maybeSingle<{ nombre: string }>();
+  return new HttpError(
+    409,
+    `Ese número ya está vinculado a la cuenta ${data?.nombre ?? `#${cuentaId}`}`,
+    "number_in_use",
+  );
+};
+
+interface ResultadoWhatsapp {
+  numeroId: number;
+  sinCambios: boolean;
+}
+
+/** Vincula un número de Kapso a la cuenta (sin SQL manual). Idempotente. */
+const vincularNumero = async (
+  actor: Plataforma,
+  cuenta: Cuenta,
+  kapsoNumeroId: string,
+  numero: string | null,
+): Promise<ResultadoWhatsapp> => {
+  const decision = decidirVinculo(await filasConKapsoId(kapsoNumeroId), cuenta.id, kapsoNumeroId);
+  if (decision.tipo === "otra_cuenta") throw await numeroEnOtraCuenta(decision.cuentaId);
+  if (decision.tipo === "ya_vinculado") return { numeroId: decision.id, sinCambios: true };
+
+  const ahora = new Date().toISOString();
+  const { data, error } =
+    decision.tipo === "reactivar"
+      ? await admin
+          .from("whatsapp_numeros")
+          .update({ activo: true, ...(numero !== null ? { numero } : {}), actualizada_en: ahora })
+          .eq("id", decision.id)
+          .eq("cuenta_id", cuenta.id)
+          .select("id")
+          .single<{ id: number }>()
+      : await admin
+          .from("whatsapp_numeros")
+          .insert({
+            cuenta_id: cuenta.id,
+            numero,
+            kapso_numero_id: kapsoNumeroId,
+            webhook_secreto: secretoAleatorio(),
+            activo: true,
+          })
+          .select("id")
+          .single<{ id: number }>();
+  if (error || !data) {
+    // 23505: otra persona lo vinculó en el mismo instante (índice único de los activos): se vuelve a decidir
+    if (error?.code === "23505") {
+      const otra = decidirVinculo(await filasConKapsoId(kapsoNumeroId), cuenta.id, kapsoNumeroId);
+      if (otra.tipo === "otra_cuenta") throw await numeroEnOtraCuenta(otra.cuentaId);
+      if (otra.tipo === "ya_vinculado") return { numeroId: otra.id, sinCambios: true };
+      throw new HttpError(409, "Ese número se está vinculando en este momento: reintentá", "number_in_use");
+    }
+    console.error("cuentas.whatsapp_vincular_fallido", { code: error?.code ?? null });
+    throw new HttpError(500, "No se pudo vincular el número", "whatsapp_failed");
+  }
+
+  await auditar(actor, cuenta, "editar", {
+    whatsapp_numero: { antes: null, despues: { id: data.id, kapso_numero_id: kapsoNumeroId, numero } },
+  });
+  return { numeroId: data.id, sinCambios: false };
+};
+
+/** Desactiva un número de la cuenta (la fila se conserva: las difusiones la referencian). Idempotente. */
+const quitarNumero = async (actor: Plataforma, cuenta: Cuenta, numeroId: number): Promise<ResultadoWhatsapp> => {
+  const { data: fila, error } = await admin
+    .from("whatsapp_numeros")
+    .select("id, numero, kapso_numero_id, activo")
+    .eq("id", numeroId)
+    .eq("cuenta_id", cuenta.id)
+    .maybeSingle<{ id: number; numero: string | null; kapso_numero_id: string | null; activo: boolean }>();
+  if (error) throw new HttpError(500, "No se pudo leer el número", "whatsapp_failed");
+  if (!fila) throw new HttpError(404, "Ese número no es de esta cuenta", "not_found");
+  if (!fila.activo) return { numeroId, sinCambios: true };
+
+  const { error: errorBaja } = await admin
+    .from("whatsapp_numeros")
+    .update({ activo: false, actualizada_en: new Date().toISOString() })
+    .eq("id", numeroId)
+    .eq("cuenta_id", cuenta.id);
+  if (errorBaja) {
+    console.error("cuentas.whatsapp_quitar_fallido", { code: errorBaja.code ?? null });
+    throw new HttpError(500, "No se pudo quitar el número", "whatsapp_failed");
+  }
+  const { activo: _activo, ...datos } = fila;
+  await auditar(actor, cuenta, "editar", {
+    whatsapp_numero: { antes: { ...datos, activo: true }, despues: { ...datos, activo: false } },
+  });
+  return { numeroId, sinCambios: false };
+};
+
+const gestionarWhatsapp = async (actor: Plataforma, cuenta: Cuenta, valor: unknown) => {
+  const pedido = leerPedidoWhatsapp(valor);
+  if (!pedido.ok) throw new HttpError(pedido.estado, pedido.mensaje, pedido.codigo);
+  const resultado =
+    pedido.accion === "vincular"
+      ? await vincularNumero(actor, cuenta, pedido.kapsoNumeroId, pedido.numero)
+      : await quitarNumero(actor, cuenta, pedido.numeroId);
+  return {
+    ...cuenta,
+    whatsapp_numeros: await numerosDeCuenta(cuenta.id),
+    whatsapp_resultado: { accion: pedido.accion, numero_id: resultado.numeroId, sin_cambios: resultado.sinCambios },
+  };
+};
+
 const actualizarCuenta = async (actor: Plataforma, body: Record<string, unknown>) => {
   const actual = await cargarCuenta(body.id);
+  if (body.whatsapp !== undefined) {
+    // Solo, como el restablecer clave: no se mezcla con la edición de nombre, módulos, etc.
+    if (camposMezclados(body).length > 0) {
+      throw new HttpError(400, "Los cambios de WhatsApp se envían solos, sin otros campos de la cuenta", "whatsapp_alone");
+    }
+    return await gestionarWhatsapp(actor, actual, body.whatsapp);
+  }
   if (body.usuario_id !== undefined) return await restablecerClave(actor, actual, body);
 
   const cambios: Partial<Pick<Cuenta, "nombre" | "activa" | "modulos" | "max_usuarios" | "prueba_hasta">> = {};

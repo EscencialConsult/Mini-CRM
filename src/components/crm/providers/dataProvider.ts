@@ -458,6 +458,14 @@ export interface CrmDataProvider extends DataProvider {
    * a cuenta paga. Falla si el servidor no la aplicó (una versión vieja de la función
    * «cuentas» ignora el pedido y devuelve la cuenta sin cambios).
    */
+  /** Vincula un número de WhatsApp de Kapso a la cuenta (solo la plataforma; función `cuentas`). */
+  vincularWhatsapp(
+    cuentaId: number,
+    kapsoNumeroId: string,
+    numero?: string,
+  ): Promise<void>;
+  /** Deja de usar un número de WhatsApp en la cuenta (queda guardado, desactivado). */
+  quitarWhatsapp(cuentaId: number, numeroId: number): Promise<void>;
   cambiarPrueba(
     cuentaId: number,
     accion: AccionPrueba,
@@ -688,6 +696,22 @@ export const getDataProvider = (): CrmDataProvider => {
       ),
     actualizarCuenta: (cambios) =>
       invocarFuncion<Cuenta>("cuentas", "PATCH", cambios),
+    async vincularWhatsapp(cuentaId, kapsoNumeroId, numero) {
+      await invocarFuncion<Cuenta>("cuentas", "PATCH", {
+        id: cuentaId,
+        whatsapp: {
+          accion: "vincular",
+          kapso_numero_id: kapsoNumeroId,
+          ...(numero ? { numero } : {}),
+        },
+      });
+    },
+    async quitarWhatsapp(cuentaId, numeroId) {
+      await invocarFuncion<Cuenta>("cuentas", "PATCH", {
+        id: cuentaId,
+        whatsapp: { accion: "quitar", numero_id: numeroId },
+      });
+    },
     async cambiarPrueba(cuentaId, accion, dias) {
       const cuenta = await invocarFuncion<Cuenta>("cuentas", "PATCH", {
         id: cuentaId,

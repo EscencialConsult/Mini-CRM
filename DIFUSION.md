@@ -152,3 +152,16 @@ Cada envío suma lo que Kapso aceptó (`total_agregados`); mientras eso no está
 - **`estado` no degrada ni borra:** un `draft` en Kapso ya no pasa a «borrador» una difusión local «fallida» o «detenida», ni le borra el error; `terminada_en` se fija una sola vez.
 - **Doble envío:** si ya hay una difusión de la misma cuenta y plantilla en «borrador» o «enviando» creada en los últimos 2 minutos, responde 409 `duplicate_send` («Ya hay una difusión con esta plantilla enviándose o en borrador: esperá un momento»). Es una verificación, no un bloqueo atómico: dos pedidos exactamente simultáneos podrían pasar los dos.
 - Códigos nuevos a mostrar: `duplicate_send` (409), `unsubscribed_failed` (500), `duplicate_check_failed` (500).
+
+## Vincular el número de WhatsApp a una cuenta (función `cuentas`, sin SQL manual)
+
+Solo plataforma (mismos controles que el resto de `cuentas`). El `phone_number_id` de Kapso se vincula desde Cuentas; la función escribe `whatsapp_numeros` con la clave de servicio y nunca devuelve `webhook_secreto`.
+
+- `GET` de cuentas: cada cuenta trae `whatsapp_numeros: [{ id, numero, kapso_numero_id, activo }]` (incluye los desactivados; la UI muestra los `activo`).
+- `PATCH { id, whatsapp: { accion: "vincular", kapso_numero_id: "<8-20 dígitos, como texto>", numero?: "+54 9 11 5555-1234" } }`. Idempotente. Un número ya desactivado de la misma cuenta se reactiva.
+- `PATCH { id, whatsapp: { accion: "quitar", numero_id: <id de la fila> } }`: pone `activo = false` (la fila se conserva: las difusiones la referencian). Idempotente.
+- El bloque `whatsapp` va solo: con `nombre`, `modulos`, etc. en el mismo pedido → 400 `whatsapp_alone`.
+- Respuesta: la cuenta + `whatsapp_numeros` actualizado + `whatsapp_resultado: { accion, numero_id, sin_cambios }`.
+- Errores: 400 `invalid_whatsapp` / `invalid_whatsapp_action` / `invalid_kapso_number` / `invalid_whatsapp_number` / `invalid_whatsapp_id` / `whatsapp_alone`; 404 `not_found` (cuenta inexistente, o número que no es de esa cuenta); 409 `number_in_use` («Ese número ya está vinculado a la cuenta X»); 500 `whatsapp_failed` / `list_failed`.
+- Auditoría: acción `editar`, `cambios.whatsapp_numero = { antes, despues }`. La cuenta principal sigue funcionando por el atajo de los secretos (`KAPSO_PHONE_NUMBER_ID`), sin fila en la tabla.
+- Prueba: `node supabase/functions/cuentas/whatsapp.prueba.mjs`.

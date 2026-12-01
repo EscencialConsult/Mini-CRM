@@ -77,10 +77,22 @@ export interface CuentaResumen {
 }
 
 /** Una cuenta tal como la lista la plataforma. */
+/** Un número de WhatsApp (de Kapso) vinculado a una cuenta: a esa cuenta llegan sus mensajes. */
+export interface NumeroWhatsapp {
+  id: number;
+  /** Cómo lo lee la gente (+54 9 …); opcional. */
+  numero: string | null;
+  /** phone_number_id de Kapso: con esto se reconoce a qué cuenta pertenece cada mensaje. */
+  kapso_numero_id: string | null;
+  activo: boolean;
+}
+
 export interface Cuenta extends RaRecord<number>, CuentaResumen {
   creada_en: string;
   actualizada_en: string;
   usuarios_activos: number;
+  /** Números de WhatsApp vinculados (solo los ve la plataforma). */
+  whatsapp_numeros?: NumeroWhatsapp[];
   titular: {
     id: string;
     nombre: string;
