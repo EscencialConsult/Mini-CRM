@@ -597,7 +597,7 @@ declare
     'asistente_consumir', 'clave_cambiada',
     'panel_indicadores', 'panel_ventas_por_mes', 'panel_embudo', 'recordatorios_conteo',
     'reprogramar_actividades', 'cambiar_responsables_actividades', 'landing_estadisticas', 'landings_indicadores',
-    'ventas_reporte', 'armar_lineas', 'normalizar_busqueda', 'clientes_marcar_acepta_whatsapp'
+    'ventas_reporte', 'armar_lineas', 'normalizar_busqueda', 'clientes_marcar_acepta_whatsapp', 'stock_configurar', 'stock_registrar', 'stock_cargar', 'stock_resumen_general'
   ];
 begin
   for f in
@@ -1249,21 +1249,10 @@ begin
   exception when check_violation then null;
   end;
 
-  -- Un vendedor no puede recibirlo: ni al crearlo ni después
+  -- Un vendedor SIN el módulo cedido (la cuenta A sí lo tiene)
   insert into auth.users (id, aud, role, email) values (uv, 'authenticated', 'authenticated', 'vend-kapso-a@prueba.invalid');
-  begin
-    insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma)
-      values (uv, 'Vend', 'KapsoA', 'vend-kapso-a@prueba.invalid', 'vendedor', a, '{clientes,difusiones}', false);
-    raise exception 'FALLO: un vendedor se creó con el módulo difusiones';
-  exception when check_violation then null;
-  end;
   insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma)
     values (uv, 'Vend', 'KapsoA', 'vend-kapso-a@prueba.invalid', 'vendedor', a, '{clientes}', false);
-  begin
-    update public.usuarios set modulos = modulos || array['difusiones']::text[] where id = uv;
-    raise exception 'FALLO: a un vendedor se le cedió el módulo difusiones';
-  exception when check_violation then null;
-  end;
   perform set_config('t.kpv', uv::text, true);
 end $$;
 
@@ -1278,13 +1267,27 @@ begin
 end $$;
 reset role;
 
--- Vendedor de una cuenta CON el módulo: tampoco ve nada
+-- Vendedor al que NO le cedieron el módulo (aunque la cuenta lo tenga): no ve nada
 select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
 set local role authenticated;
 do $$
 begin
   if (select count(*) from public.difusiones) <> 0 or (select count(*) from public.difusion_destinatarios) <> 0 then
-    raise exception 'FALLO: un vendedor ve difusiones';
+    raise exception 'FALLO: un vendedor sin el módulo ve difusiones';
+  end if;
+end $$;
+reset role;
+
+-- El administrador se lo cede (20261203110000): el vendedor ve las de su cuenta, y solo esas
+select set_config('request.jwt.claim.sub', '', true);
+update public.usuarios set modulos = modulos || array['difusiones']::text[] where id = current_setting('t.kpv')::uuid;
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.difusiones) <> 1 or exists (select 1 from public.difusiones where nombre <> 'Difusión A')
+     or (select count(*) from public.difusion_destinatarios) <> 1 then
+    raise exception 'FALLO: un vendedor con el módulo cedido no ve (solo) las difusiones de su cuenta';
   end if;
 end $$;
 reset role;
@@ -1321,7 +1324,7 @@ do $$
 declare
   a bigint := current_setting('t.kpa')::bigint; b bigint; c bigint; uc uuid := gen_random_uuid();
   et_acepta bigint; et_baja bigint;
-  c1 bigint; c1b bigint; c2 bigint; c2b bigint; c3 bigint; c4 bigint; c5 bigint; cb bigint;
+  c1 bigint; c1b bigint; c2 bigint; c2b bigint; c3 bigint; c4 bigint; c5 bigint; cb bigint; c6 bigint;
 begin
   select id into b from public.cuentas where nombre = 'Kapso B';
   select id into c from public.cuentas where nombre = 'Kapso sin difusiones';
@@ -1343,6 +1346,8 @@ begin
   insert into public.clientes (cuenta_id, tipo, nombre, telefono, etiquetas) values (a, 'persona', 'M5 ya acepta', '+5491100000005', array[et_acepta]) returning id into c5;
   insert into public.clientes (cuenta_id, tipo, nombre, telefono) values (b, 'persona', 'MB otra cuenta', '+5491100000006') returning id into cb;
 
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono) values (a, 'persona', 'M6 para el vendedor', '+5491100000007') returning id into c6;
+  perform set_config('t.mc6', c6::text, true);
   perform set_config('t.mids', concat_ws(',', c1, c1b, c2, c2b, c3, c4, c5, cb), true);
   perform set_config('t.mc', concat_ws(',', c1, c1b, c4, cb), true);   -- c1, c1b, c4, cb
   perform set_config('t.muc', uc::text, true);
@@ -1393,13 +1398,44 @@ begin
   end if;
 end $$;
 
--- Vendedor: 42501
+-- Vendedor SIN el módulo cedido: 42501
+select set_config('request.jwt.claim.sub', '', true);
+update public.usuarios set modulos = array['clientes']::text[] where id = current_setting('t.kpv')::uuid;
 select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
 set local role authenticated;
 do $$
 begin
   perform public.clientes_marcar_acepta_whatsapp('{1}');
-  raise exception 'FALLO: un vendedor pudo marcar clientes';
+  raise exception 'FALLO: un vendedor sin el módulo pudo marcar clientes';
+exception when sqlstate '42501' then null;
+end $$;
+reset role;
+
+-- Vendedor CON el módulo cedido (20261203110000): puede marcar, sin ser administrador
+select set_config('request.jwt.claim.sub', '', true);
+update public.usuarios set modulos = array['clientes', 'difusiones']::text[] where id = current_setting('t.kpv')::uuid;
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  if public.clientes_marcar_acepta_whatsapp(array[current_setting('t.mc6')::bigint]) <> 1 then
+    raise exception 'FALLO: un vendedor con el módulo difusiones no pudo marcar un cliente';
+  end if;
+end $$;
+reset role;
+
+-- Con difusiones pero sin clientes: error claro (42501), no un 0 sin explicación
+select set_config('request.jwt.claim.sub', '', true);
+update public.usuarios set modulos = array['difusiones']::text[] where id = current_setting('t.kpv')::uuid;
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.difusiones) <> 0 or (select count(*) from public.difusion_destinatarios) <> 0 then
+    raise exception 'FALLO: un vendedor con difusiones y sin clientes lee el historial (y los teléfonos de los destinatarios)';
+  end if;
+  perform public.clientes_marcar_acepta_whatsapp(array[current_setting('t.mc6')::bigint]);
+  raise exception 'FALLO: un vendedor sin el módulo clientes pudo marcar';
 exception when sqlstate '42501' then null;
 end $$;
 reset role;
@@ -1425,6 +1461,603 @@ begin
 exception when sqlstate 'P0002' then null;
 end $$;
 reset role;
+
+-- ----------------------------------------------------------------------------
+-- 13) Módulo «stock» (20261203100000)
+-- ----------------------------------------------------------------------------
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint := current_setting('t.kpa')::bigint; b bigint; pa1 bigint; pa2 bigint; pb bigint; cl bigint;
+begin
+  select id into b from public.cuentas where nombre = 'Kapso B';
+  -- El módulo existe en la cuenta, requiere productos y no es el valor por defecto
+  update public.cuentas set modulos = modulos || array['stock']::text[] where id = a;
+  begin
+    update public.cuentas set modulos = array['panel', 'stock'] where id = b;
+    raise exception 'FALLO: una cuenta quedó con stock y sin productos';
+  exception when check_violation then null;
+  end;
+  if (select modulos @> array['stock']::text[] from public.cuentas where nombre = 'Kapso sin difusiones') then
+    raise exception 'FALLO: una cuenta nueva trae el módulo stock por defecto';
+  end if;
+
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Stock P1', 100) returning id into pa1;
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Stock sin control', 50) returning id into pa2;
+  insert into public.productos (cuenta_id, nombre, precio) values (b, 'Stock producto B', 10) returning id into pb;
+  insert into public.clientes (cuenta_id, tipo, nombre) values (a, 'persona', 'Cliente stock') returning id into cl;
+  perform set_config('t.sp1', pa1::text, true);
+  perform set_config('t.sp2', pa2::text, true);
+  perform set_config('t.spb', pb::text, true);
+  perform set_config('t.scl', cl::text, true);
+end $$;
+
+-- Administrador de A: configurar y registrar movimientos
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+declare
+  pa1 bigint := current_setting('t.sp1')::bigint; pa2 bigint := current_setting('t.sp2')::bigint;
+  pb bigint := current_setting('t.spb')::bigint; r numeric; n int;
+begin
+  perform public.stock_configurar(pa1, true, 5, 10);
+  if (select stock_actual from public.stock_resumen where id = pa1) <> 10
+     or (select estado from public.stock_resumen where id = pa1) <> 'ok'
+     or (select valor from public.stock_resumen where id = pa1) <> 1000
+     or (select busqueda from public.stock_resumen where id = pa1) <> 'stock p1'
+     or (select tipo from public.stock_movimientos where producto_id = pa1) <> 'inicial' then
+    raise exception 'FALLO: configurar con stock inicial no dejó 10 unidades (ok, valor 1000)';
+  end if;
+  if public.stock_registrar(pa1, 'entrada', 5, null) <> 15 or public.stock_registrar(pa1, 'salida', 3, 'rotura') <> 12 then
+    raise exception 'FALLO: entrada o salida no dan el stock esperado';
+  end if;
+  if (select cantidad from public.stock_movimientos where producto_id = pa1 and tipo = 'salida') <> -3 then
+    raise exception 'FALLO: la salida no se guardó con signo negativo';
+  end if;
+  -- Ajuste: «conté y hay 20» guarda la diferencia
+  r := public.stock_registrar(pa1, 'ajuste', 20, 'conteo');
+  if r <> 20 or (select cantidad from public.stock_movimientos where producto_id = pa1 and tipo = 'ajuste') <> 8 then
+    raise exception 'FALLO: el ajuste no guardó la diferencia (%)', r;
+  end if;
+  if public.stock_registrar(pa1, 'ajuste', 20, 'conteo') <> 20
+     or (select count(*) from public.stock_movimientos where producto_id = pa1 and tipo = 'ajuste') <> 1 then
+    raise exception 'FALLO: un ajuste sin diferencia registró un movimiento';
+  end if;
+  -- Validaciones
+  begin perform public.stock_registrar(pa1, 'salida', 1, null); raise exception 'FALLO: salida sin motivo';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.stock_registrar(pa1, 'ajuste', 1, '  '); raise exception 'FALLO: ajuste sin motivo';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.stock_registrar(pa1, 'entrada', 0, null); raise exception 'FALLO: entrada de 0';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.stock_registrar(pa1, 'venta', 1, 'x'); raise exception 'FALLO: tipo venta a mano';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.stock_registrar(pa2, 'entrada', 1, null); raise exception 'FALLO: movimiento de un producto sin control';
+  exception when sqlstate '23514' then null; end;
+  if (select estado from public.stock_resumen where id = pa2) <> 'sin_control' then
+    raise exception 'FALLO: un producto sin control no tiene estado sin_control';
+  end if;
+  -- Producto de otra cuenta: no existe para este usuario
+  begin perform public.stock_registrar(pb, 'entrada', 1, null); raise exception 'FALLO: movió el stock de otra cuenta';
+  exception when sqlstate 'P0002' then null; end;
+  begin perform public.stock_configurar(pb, true, 0, 0); raise exception 'FALLO: configuró un producto de otra cuenta';
+  exception when sqlstate 'P0002' then null; end;
+  if exists (select 1 from public.stock_resumen where nombre = 'Stock producto B') then
+    raise exception 'FALLO: stock_resumen muestra productos de otra cuenta';
+  end if;
+  -- Estados: bajo (<= mínimo), sin stock (<= 0), ok
+  perform public.stock_registrar(pa1, 'ajuste', 5, 'conteo');
+  if (select estado from public.stock_resumen where id = pa1) <> 'bajo' then raise exception 'FALLO: estado bajo'; end if;
+  perform public.stock_registrar(pa1, 'ajuste', 0, 'conteo');
+  if (select estado from public.stock_resumen where id = pa1) <> 'sin_stock' then raise exception 'FALLO: estado sin_stock'; end if;
+  perform public.stock_registrar(pa1, 'ajuste', 20, 'conteo');
+  if (select estado from public.stock_resumen where id = pa1) <> 'ok' or (select ultimo_movimiento from public.stock_resumen where id = pa1) is null then
+    raise exception 'FALLO: estado ok o último movimiento';
+  end if;
+  -- El historial trae el nombre de quien lo hizo
+  select count(*) into n from public.stock_movimientos_resumen where producto_id = pa1 and usuario_nombre = 'Admin KapsoA';
+  if n < 5 then raise exception 'FALLO: stock_movimientos_resumen no trae el nombre de quien registró (%)', n; end if;
+  -- Sin escritura directa
+  begin
+    insert into public.stock_movimientos (cuenta_id, producto_id, cantidad, tipo) values (current_setting('t.kpa')::bigint, pa1, 1000, 'entrada');
+    raise exception 'FALLO: authenticated escribió un movimiento a mano';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
+-- Ventas (sin sesión: así las hace una Edge Function o un trigger): descuentan, se corrigen y se devuelven
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  pa1 bigint := current_setting('t.sp1')::bigint; pa2 bigint := current_setting('t.sp2')::bigint;
+  cl bigint := current_setting('t.scl')::bigint; op bigint; ped bigint; n int;
+  stock numeric;
+begin
+  -- Producto sin control: ganar una oportunidad no genera movimientos
+  insert into public.oportunidades (cliente_id, productos, resultado, fecha_cierre)
+    values (cl, jsonb_build_array(jsonb_build_object('producto_id', pa2, 'cantidad', 2)), 'ganada', current_date);
+  if exists (select 1 from public.stock_movimientos where producto_id = pa2) then
+    raise exception 'FALLO: un producto sin control generó movimientos';
+  end if;
+
+  -- Abierta no descuenta; ganar descuenta
+  insert into public.oportunidades (cliente_id, productos)
+    values (cl, jsonb_build_array(jsonb_build_object('producto_id', pa1, 'cantidad', 4))) returning id into op;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pa1;
+  if stock <> 20 then raise exception 'FALLO: una oportunidad abierta descontó stock (%)', stock; end if;
+  update public.oportunidades set resultado = 'ganada', fecha_cierre = current_date where id = op;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pa1;
+  if stock <> 16 or not exists (select 1 from public.stock_movimientos where oportunidad_id = op and tipo = 'venta' and cantidad = -4) then
+    raise exception 'FALLO: ganar la oportunidad no descontó 4 (stock %)', stock;
+  end if;
+  -- Repetir el mismo estado no agrega nada
+  update public.oportunidades set descripcion = 'toque' where id = op;
+  update public.oportunidades set resultado = 'ganada' where id = op;
+  select count(*) into n from public.stock_movimientos where oportunidad_id = op;
+  if n <> 1 then raise exception 'FALLO: repetir el estado agregó movimientos (%)', n; end if;
+  -- Editar la cantidad ajusta la diferencia
+  update public.oportunidades set productos = jsonb_build_array(jsonb_build_object('producto_id', pa1, 'cantidad', 6)) where id = op;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pa1;
+  if stock <> 14 then raise exception 'FALLO: editar la cantidad a 6 no dejó 14 (stock %)', stock; end if;
+  -- Reabrir devuelve todo
+  update public.oportunidades set resultado = 'abierta', fecha_cierre = null where id = op;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pa1;
+  if stock <> 20 or not exists (select 1 from public.stock_movimientos where oportunidad_id = op and tipo = 'devolucion_venta' and cantidad = 6) then
+    raise exception 'FALLO: reabrir la oportunidad no devolvió el stock (%)', stock;
+  end if;
+  -- Ganarla de nuevo y BORRARLA devuelve
+  update public.oportunidades set resultado = 'ganada', fecha_cierre = current_date where id = op;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pa1;
+  if stock <> 14 then raise exception 'FALLO: ganar de nuevo no descontó (stock %)', stock; end if;
+  delete from public.oportunidades where id = op;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pa1;
+  if stock <> 20 then raise exception 'FALLO: borrar la oportunidad no devolvió el stock (%)', stock; end if;
+
+  -- Un pedido entregado crea una oportunidad ganada y descuenta
+  insert into public.pedidos (cliente_id, origen, tipo_entrega, productos)
+    values (cl, 'manual', 'retiro', jsonb_build_array(jsonb_build_object('producto_id', pa1, 'cantidad', 3)))
+    returning id into ped;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pa1;
+  if stock <> 20 then raise exception 'FALLO: un pedido sin entregar descontó stock (%)', stock; end if;
+  update public.pedidos set estado = 'entregado' where id = ped;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pa1;
+  if stock <> 17 then raise exception 'FALLO: un pedido entregado no descontó 3 (stock %)', stock; end if;
+
+  -- El stock puede quedar negativo: una venta nunca se bloquea
+  insert into public.oportunidades (cliente_id, productos, resultado, fecha_cierre)
+    values (cl, jsonb_build_array(jsonb_build_object('producto_id', pa1, 'cantidad', 100)), 'ganada', current_date);
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pa1;
+  if stock <> -83 or (select estado from public.stock_resumen where id = pa1) <> 'sin_stock' then
+    raise exception 'FALLO: una venta mayor al stock no dejó el stock negativo (%)', stock;
+  end if;
+
+  -- Un producto que empieza a controlar DESPUÉS no descuenta lo vendido antes
+  update public.productos set controla_stock = true where id = pa2;
+  if exists (select 1 from public.stock_movimientos where producto_id = pa2) then
+    raise exception 'FALLO: activar el control descontó ventas anteriores';
+  end if;
+end $$;
+
+-- Administrador de B (sin el módulo stock) y vendedor sin el módulo: 42501; no ven stock de otra cuenta
+select set_config('request.jwt.claim.sub', current_setting('t.kpub'), true);
+set local role authenticated;
+do $$
+begin
+  begin perform public.stock_registrar(current_setting('t.spb')::bigint, 'entrada', 1, null);
+    raise exception 'FALLO: una cuenta sin el módulo stock registró un movimiento';
+  exception when sqlstate '42501' then null; end;
+  begin perform public.stock_configurar(current_setting('t.spb')::bigint, true, 0, 0);
+    raise exception 'FALLO: una cuenta sin el módulo stock configuró un producto';
+  exception when sqlstate '42501' then null; end;
+  if exists (select 1 from public.stock_movimientos) or exists (select 1 from public.stock_resumen where nombre like 'Stock P1%') then
+    raise exception 'FALLO: B ve movimientos o productos de stock de la cuenta A';
+  end if;
+end $$;
+reset role;
+
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  begin perform public.stock_registrar(current_setting('t.sp1')::bigint, 'entrada', 1, null);
+    raise exception 'FALLO: un vendedor sin el módulo stock registró un movimiento';
+  exception when sqlstate '42501' then null; end;
+  begin perform public.stock_configurar(current_setting('t.sp1')::bigint, false, 0, null);
+    raise exception 'FALLO: un vendedor sin el módulo stock configuró un producto';
+  exception when sqlstate '42501' then null; end;
+end $$;
+reset role;
+
+-- Un vendedor a quien se le cede stock (con productos) sí puede registrar
+select set_config('request.jwt.claim.sub', '', true);
+update public.usuarios set modulos = array['clientes', 'productos', 'stock']::text[] where id = current_setting('t.kpv')::uuid;
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  if public.stock_registrar(current_setting('t.sp1')::bigint, 'entrada', 100, 'reposición') <> 17 then
+    raise exception 'FALLO: un vendedor con el módulo stock no pudo registrar una entrada';
+  end if;
+  -- Con el módulo «productos» tampoco puede tocar el control de stock por la API de productos
+  begin
+    update public.productos set controla_stock = false where id = current_setting('t.sp1')::bigint;
+    raise exception 'FALLO: la API de productos cambió controla_stock';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.productos set stock_minimo = 99 where id = current_setting('t.sp1')::bigint;
+    raise exception 'FALLO: la API de productos cambió stock_minimo';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.productos (nombre, precio, controla_stock) values ('Producto con control a mano', 1, true);
+    raise exception 'FALLO: la API de productos creó un producto con controla_stock';
+  exception when insufficient_privilege then null; end;
+  -- ...pero sí edita lo suyo (nombre, precio, activo)
+  update public.productos set precio = 101 where id = current_setting('t.sp1')::bigint;
+  if (select precio from public.productos where id = current_setting('t.sp1')::bigint) <> 101 then
+    raise exception 'FALLO: con el módulo productos no pudo editar el precio';
+  end if;
+end $$;
+reset role;
+
+-- Borrar un producto: con movimientos de stock, mensaje claro; sin movimientos, se borra
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint := current_setting('t.kpa')::bigint; pm bigint; pl bigint;
+begin
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Stock con historial', 5) returning id into pm;
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Stock sin historial', 5) returning id into pl;
+  perform set_config('t.spm', pm::text, true);
+  delete from public.productos where id = pl;
+  if exists (select 1 from public.productos where id = pl) then
+    raise exception 'FALLO: no se pudo borrar un producto sin movimientos';
+  end if;
+end $$;
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+begin
+  perform public.stock_configurar(current_setting('t.spm')::bigint, true, 0, 5);
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+begin
+  delete from public.productos where id = current_setting('t.spm')::bigint;
+  raise exception 'FALLO: se borró un producto con movimientos de stock';
+exception when sqlstate '23503' then
+  if sqlerrm not like '%movimientos de stock%' then
+    raise exception 'FALLO: el error al borrar un producto con stock no es claro: %', sqlerrm;
+  end if;
+end $$;
+
+-- Ventas anteriores al control (20261203100000): no se descuentan de más ni se «devuelven» de más
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint := current_setting('t.kpa')::bigint; cl bigint := current_setting('t.scl')::bigint;
+  pp bigint; ppx bigint; pq bigint; o1 bigint; o3 bigint;
+begin
+  -- Líneas raras: se ignoran o valen 0, nunca abortan
+  if (select count(*) from privado.stock_lineas('[{"producto_id": 1.5, "cantidad": 2}, {"producto_id": 7, "cantidad": "x"}, 5, null, {"producto_id": 9, "cantidad": -3}, {"producto_id": 7, "cantidad": 2.456}, {"producto_id": "8", "cantidad": 1}]'::jsonb)) <> 2
+     or (select cantidad from privado.stock_lineas('[{"producto_id": 7, "cantidad": "x"}, {"producto_id": 7, "cantidad": 2.456}]'::jsonb) where producto_id = 7) <> 2.46
+     or (select cantidad from privado.stock_lineas('[{"producto_id": 9, "cantidad": -3}]'::jsonb) where producto_id = 9) <> 0 then
+    raise exception 'FALLO: stock_lineas no es robusta con líneas raras';
+  end if;
+
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Previa P', 10) returning id into pp;
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Previa X', 10) returning id into ppx;
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Previa Q', 10) returning id into pq;
+  -- Ventas ganadas ANTES de que los productos controlen stock
+  insert into public.oportunidades (cliente_id, productos, resultado, fecha_cierre)
+    values (cl, jsonb_build_array(jsonb_build_object('producto_id', pp, 'cantidad', 5), jsonb_build_object('producto_id', pq, 'cantidad', 1)),
+            'ganada', current_date) returning id into o1;
+  insert into public.oportunidades (cliente_id, productos, resultado, fecha_cierre)
+    values (cl, jsonb_build_array(jsonb_build_object('producto_id', ppx, 'cantidad', 4)), 'ganada', current_date) returning id into o3;
+  perform set_config('t.pp', pp::text, true);
+  perform set_config('t.ppx', ppx::text, true);
+  perform set_config('t.o1', o1::text, true);
+  perform set_config('t.o3', o3::text, true);
+end $$;
+
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+begin
+  perform public.stock_configurar(current_setting('t.pp')::bigint, true, 0, 10);
+  perform public.stock_configurar(current_setting('t.ppx')::bigint, true, 0, 10);
+end $$;
+reset role;
+
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  pp bigint := current_setting('t.pp')::bigint; ppx bigint := current_setting('t.ppx')::bigint;
+  o1 bigint := current_setting('t.o1')::bigint; o3 bigint := current_setting('t.o3')::bigint;
+  pq bigint; stock numeric; o4 bigint; cl bigint := current_setting('t.scl')::bigint;
+begin
+  select id into pq from public.productos where nombre = 'Previa Q';
+  -- Editar OTRA línea de la venta anterior no toca el stock del producto controlado
+  update public.oportunidades
+    set productos = jsonb_build_array(jsonb_build_object('producto_id', pp, 'cantidad', 5), jsonb_build_object('producto_id', pq, 'cantidad', 3))
+    where id = o1;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pp;
+  if stock <> 10 then raise exception 'FALLO: editar otra línea de una venta anterior al control descontó de más (stock %)', stock; end if;
+  -- Cambiar la cantidad de esa línea anterior tampoco la descuenta
+  update public.oportunidades
+    set productos = jsonb_build_array(jsonb_build_object('producto_id', pp, 'cantidad', 7), jsonb_build_object('producto_id', pq, 'cantidad', 3))
+    where id = o1;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pp;
+  if stock <> 10 then raise exception 'FALLO: editar la cantidad de una venta anterior al control movió el stock (%)', stock; end if;
+  -- Reabrir no devuelve lo que nunca se descontó...
+  update public.oportunidades set resultado = 'abierta', fecha_cierre = null where id = o1;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pp;
+  if stock <> 10 then raise exception 'FALLO: reabrir una venta anterior al control cambió el stock (%)', stock; end if;
+  -- ...y ganarla de nuevo es una venta nueva: descuenta completa
+  update public.oportunidades set resultado = 'ganada', fecha_cierre = current_date where id = o1;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pp;
+  if stock <> 3 then raise exception 'FALLO: ganar de nuevo una venta reabierta no descontó 7 (stock %)', stock; end if;
+  delete from public.oportunidades where id = o1;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pp;
+  if stock <> 10 then raise exception 'FALLO: borrar la venta ya descontada no devolvió el stock (%)', stock; end if;
+  -- Una línea NUEVA agregada a una venta ya ganada sí descuenta
+  insert into public.oportunidades (cliente_id, productos, resultado, fecha_cierre)
+    values (cl, jsonb_build_array(jsonb_build_object('producto_id', pq, 'cantidad', 1)), 'ganada', current_date) returning id into o4;
+  update public.oportunidades
+    set productos = jsonb_build_array(jsonb_build_object('producto_id', pq, 'cantidad', 1), jsonb_build_object('producto_id', pp, 'cantidad', 2))
+    where id = o4;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = pp;
+  if stock <> 8 then raise exception 'FALLO: una línea agregada a una venta ganada no descontó (stock %)', stock; end if;
+  -- Borrar una venta anterior al control no devuelve nada
+  delete from public.oportunidades where id = o3;
+  select coalesce(sum(cantidad), 0) into stock from public.stock_movimientos where producto_id = ppx;
+  if stock <> 10 or exists (select 1 from public.stock_movimientos where producto_id = ppx and tipo <> 'inicial') then
+    raise exception 'FALLO: borrar una venta anterior al control movió el stock (%)', stock;
+  end if;
+end $$;
+
+-- Lectura y registro: hacen falta Stock Y Productos
+select set_config('request.jwt.claim.sub', '', true);
+update public.usuarios set modulos = array['clientes', 'productos']::text[] where id = current_setting('t.kpv')::uuid;
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.stock_movimientos) <> 0 then
+    raise exception 'FALLO: un vendedor con solo productos lee los movimientos de stock';
+  end if;
+end $$;
+reset role;
+
+select set_config('request.jwt.claim.sub', '', true);
+update public.usuarios set modulos = array['clientes', 'stock']::text[] where id = current_setting('t.kpv')::uuid;
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.stock_movimientos) <> 0 then
+    raise exception 'FALLO: un vendedor con stock pero sin productos lee los movimientos';
+  end if;
+  begin perform public.stock_registrar(current_setting('t.sp1')::bigint, 'entrada', 1, null);
+    raise exception 'FALLO: un vendedor con stock y sin productos registró un movimiento';
+  exception when sqlstate '42501' then null; end;
+  begin perform public.stock_configurar(current_setting('t.sp1')::bigint, true, 1, null);
+    raise exception 'FALLO: un vendedor con stock y sin productos configuró';
+  exception when sqlstate '42501' then null; end;
+end $$;
+reset role;
+
+-- Cuenta suspendida: el mensaje no dice que falte el módulo
+select set_config('request.jwt.claim.sub', '', true);
+update public.cuentas set activa = false where id = current_setting('t.kpa')::bigint;
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+begin
+  perform public.stock_registrar(current_setting('t.sp1')::bigint, 'entrada', 1, null);
+  raise exception 'FALLO: una cuenta suspendida registró stock';
+exception when sqlstate '42501' then
+  if sqlerrm not like '%no tiene acceso en este momento%' then
+    raise exception 'FALLO: mensaje de cuenta suspendida incorrecto: %', sqlerrm;
+  end if;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+update public.cuentas set activa = true where id = current_setting('t.kpa')::bigint;
+
+-- Carga masiva y resumen general
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint := current_setting('t.kpa')::bigint; b bigint; i int; ids bigint[] := '{}'; nid bigint;
+begin
+  select id into b from public.cuentas where nombre = 'Kapso B';
+  for i in 1..4 loop
+    insert into public.productos (cuenta_id, nombre, precio) values (a, 'Carga ' || i, 10 * i) returning productos.id into nid;
+    ids := ids || nid;
+  end loop;
+  perform set_config('t.cg', array_to_string(ids, ','), true);
+end $$;
+
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+declare
+  ids bigint[] := string_to_array(current_setting('t.cg'), ',')::bigint[];
+  r jsonb; g jsonb; r2 jsonb; r3 jsonb;
+begin
+  r := public.stock_cargar(jsonb_build_array(
+    jsonb_build_object('producto_id', ids[1], 'inicial', 10, 'minimo', 3),
+    jsonb_build_object('producto_id', ids[2], 'inicial', null, 'minimo', 1),
+    jsonb_build_object('producto_id', ids[3], 'inicial', -5),
+    jsonb_build_object('producto_id', ids[3], 'inicial', 2),
+    jsonb_build_object('producto_id', ids[4], 'inicial', 1.234),
+    jsonb_build_object('producto_id', current_setting('t.spb')::bigint, 'inicial', 1),
+    jsonb_build_object('inicial', 1),
+    jsonb_build_object('producto_id', ids[1], 'inicial', 99)
+  ));
+  -- ids[1] y ids[2] bien; ids[3] primero inválido (-5) y su repetido no se procesa por orden de aparición: ver abajo
+  if (r ->> 'procesados')::int < 2 then raise exception 'FALLO: stock_cargar procesó menos de lo esperado: %', r; end if;
+  if (select stock_actual from public.stock_resumen where id = ids[1]) <> 10
+     or (select stock_minimo from public.stock_resumen where id = ids[1]) <> 3
+     or not (select controla_stock from public.stock_resumen where id = ids[1]) then
+    raise exception 'FALLO: stock_cargar no dejó el producto 1 con 10 unidades, mínimo 3 y control: %', r;
+  end if;
+  if not (select controla_stock from public.stock_resumen where id = ids[2])
+     or (select stock_actual from public.stock_resumen where id = ids[2]) <> 0 then
+    raise exception 'FALLO: stock_cargar sin inicial no activó el control en 0: %', r;
+  end if;
+  -- Ítems inválidos: el lote sigue y se informan
+  if jsonb_array_length(r -> 'errores') < 4 then raise exception 'FALLO: stock_cargar no informó los errores: %', r; end if;
+  if (select controla_stock from public.stock_resumen where id = ids[4]) then
+    raise exception 'FALLO: un ítem con más de 2 decimales se aplicó';
+  end if;
+  if exists (select 1 from public.stock_resumen where nombre = 'Stock producto B') then
+    raise exception 'FALLO: producto ajeno visible';
+  end if;
+  if (select controla_stock from public.productos where id = current_setting('t.spb')::bigint) is not null then
+    raise exception 'FALLO: el producto de otra cuenta es visible por la API';
+  end if;
+  -- Volver a mandar lo mismo es inofensivo; un inicial distinto sobre un producto con stock no lo pisa
+  r2 := public.stock_cargar(jsonb_build_array(jsonb_build_object('producto_id', ids[1], 'inicial', 10, 'minimo', 3)));
+  if (r2 ->> 'procesados')::int <> 1 or jsonb_array_length(r2 -> 'errores') <> 0 then
+    raise exception 'FALLO: repetir la misma carga dio error: %', r2;
+  end if;
+  r3 := public.stock_cargar(jsonb_build_array(jsonb_build_object('producto_id', ids[1], 'inicial', 99)));
+  if (r3 ->> 'procesados')::int <> 0 or jsonb_array_length(r3 -> 'errores') <> 1
+     or (select stock_actual from public.stock_resumen where id = ids[1]) <> 10 then
+    raise exception 'FALLO: la carga masiva pisó el stock de un producto que ya tenía: %', r3;
+  end if;
+  -- Más de 500: 22023
+  begin
+    perform public.stock_cargar((select jsonb_agg(jsonb_build_object('producto_id', n)) from generate_series(1, 501) as n));
+    raise exception 'FALLO: aceptó más de 500 ítems';
+  exception when sqlstate '22023' then null; end;
+  -- Resumen general
+  g := public.stock_resumen_general();
+  if (g ->> 'total')::int <> (select count(*) from public.stock_resumen)
+     or (g ->> 'controlados')::int <> (select count(*) from public.stock_resumen where controla_stock)
+     or (g ->> 'sin_control')::int <> (select count(*) from public.stock_resumen where not controla_stock)
+     or (g ->> 'sin_stock')::int <> (select count(*) from public.stock_resumen where activo and estado = 'sin_stock')
+     or (g ->> 'bajos')::int <> (select count(*) from public.stock_resumen where activo and estado = 'bajo')
+     or (g ->> 'valor')::numeric <> (select coalesce(sum(greatest(0, valor)), 0) from public.stock_resumen where controla_stock) then
+    raise exception 'FALLO: stock_resumen_general no coincide con stock_resumen: %', g;
+  end if;
+end $$;
+reset role;
+
+-- Sin los módulos (vendedor con solo clientes) o de otra cuenta sin stock: 42501
+select set_config('request.jwt.claim.sub', '', true);
+update public.usuarios set modulos = array['clientes']::text[] where id = current_setting('t.kpv')::uuid;
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  begin perform public.stock_resumen_general(); raise exception 'FALLO: resumen general sin módulos';
+  exception when sqlstate '42501' then null; end;
+  begin perform public.stock_cargar('[]'::jsonb); raise exception 'FALLO: stock_cargar sin módulos';
+  exception when sqlstate '42501' then null; end;
+end $$;
+reset role;
+
+-- ----------------------------------------------------------------------------
+-- 14) Baja por WhatsApp a TODAS las fichas con ese teléfono (20261203120000)
+-- ----------------------------------------------------------------------------
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint := current_setting('t.kpa')::bigint; b bigint;
+  c1 bigint; c2 bigint; c3 bigint; cb bigint; et_otra bigint; et_baja bigint; n int;
+begin
+  select id into b from public.cuentas where nombre = 'Kapso B';
+  select id into et_baja from public.etiquetas where cuenta_id = a and lower(nombre) = 'no enviar whatsapp';
+  insert into public.etiquetas (cuenta_id, nombre) values (a, 'Otra de la baja') returning id into et_otra;
+  -- Tres fichas de A con el mismo número escrito distinto (una inactiva, una con otra etiqueta) y una de B
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono) values (a, 'persona', 'Baja 1', '+5491166660001') returning id into c1;
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono, etiquetas) values (a, 'persona', 'Baja 2', '011 15 6666-0001', array[et_otra]) returning id into c2;
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono, estado) values (a, 'persona', 'Baja 3 inactiva', '1166660001', 'inactivo') returning id into c3;
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono) values (b, 'persona', 'Baja B', '+5491166660001') returning id into cb;
+  perform set_config('t.bj', concat_ws(',', c1, c2, c3, cb), true);
+  perform set_config('t.bjotra', et_otra::text, true);
+
+  if not public.kapso_marcar_baja(a, '5491166660001') then
+    raise exception 'FALLO: la baja no encontró las fichas';
+  end if;
+  -- Las tres fichas de A quedan con la baja; la de B no
+  if (select count(*) from public.clientes c where c.id in (c1, c2, c3) and c.etiquetas @> array[et_baja]) <> 3 then
+    raise exception 'FALLO: la baja no etiquetó todas las fichas con ese teléfono';
+  end if;
+  if not (select etiquetas @> array[et_otra] from public.clientes where id = c2) then
+    raise exception 'FALLO: la baja pisó una etiqueta que ya tenía la ficha';
+  end if;
+  if (select etiquetas from public.clientes where id = cb) <> '{}'
+     or exists (select 1 from public.etiquetas where cuenta_id = b and lower(nombre) = 'no enviar whatsapp') then
+    raise exception 'FALLO: la baja de una cuenta tocó fichas o etiquetas de otra';
+  end if;
+  -- Una nota por ficha
+  select count(*) into n from public.actividades
+    where cliente_id in (c1, c2, c3) and titulo = 'Pidió no recibir más mensajes por WhatsApp';
+  if n <> 3 then raise exception 'FALLO: habría que tener 3 notas de baja y hay %', n; end if;
+  -- Repetir no duplica notas ni etiquetas
+  if not public.kapso_marcar_baja(a, '011 15 6666-0001') then
+    raise exception 'FALLO: repetir la baja devolvió false';
+  end if;
+  select count(*) into n from public.actividades
+    where cliente_id in (c1, c2, c3) and titulo = 'Pidió no recibir más mensajes por WhatsApp';
+  if n <> 3 then raise exception 'FALLO: repetir la baja duplicó notas (%)', n; end if;
+  if (select count(*) from public.etiquetas where cuenta_id = a and lower(nombre) = 'no enviar whatsapp') <> 1 then
+    raise exception 'FALLO: la etiqueta de baja se duplicó';
+  end if;
+  -- Una ficha nueva con el mismo número que aparece después: la próxima baja la alcanza, solo ella suma nota
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono) values (a, 'persona', 'Baja 4 nueva', '+54 9 11 6666-0001') returning id into c1;
+  perform public.kapso_marcar_baja(a, '5491166660001');
+  if (select count(*) from public.actividades where cliente_id = c1 and titulo = 'Pidió no recibir más mensajes por WhatsApp') <> 1
+     or (select count(*) from public.actividades where cliente_id in (c1) and titulo = 'Pidió no recibir más mensajes por WhatsApp') <> 1
+     or (select count(*) from public.clientes where cuenta_id = a and nombre like 'Baja%' and etiquetas @> array[et_baja]) <> 4 then
+    raise exception 'FALLO: la ficha nueva no recibió la baja o se repitieron notas en las anteriores';
+  end if;
+end $$;
+
+-- NaN e infinito en el stock: se rechazan en las funciones y en la tabla
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+declare p bigint := current_setting('t.sp1')::bigint; r jsonb;
+begin
+  begin perform public.stock_registrar(p, 'entrada', 'NaN'::numeric, null); raise exception 'FALLO: entrada NaN';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.stock_registrar(p, 'entrada', 'Infinity'::numeric, null); raise exception 'FALLO: entrada Infinity';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.stock_registrar(p, 'salida', '-Infinity'::numeric, 'x'); raise exception 'FALLO: salida -Infinity';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.stock_registrar(p, 'ajuste', 'NaN'::numeric, 'x'); raise exception 'FALLO: ajuste NaN';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.stock_configurar(p, true, 'NaN'::numeric, null); raise exception 'FALLO: mínimo NaN';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.stock_configurar(p, true, 1, 'NaN'::numeric); raise exception 'FALLO: inicial NaN';
+  exception when sqlstate '22023' then null; end;
+  r := public.stock_cargar(jsonb_build_array(jsonb_build_object('producto_id', p, 'minimo', 'NaN')));
+  if (r ->> 'procesados')::int <> 0 or jsonb_array_length(r -> 'errores') <> 1 then
+    raise exception 'FALLO: stock_cargar aceptó un mínimo NaN: %', r;
+  end if;
+  if (select stock_actual <> 'NaN'::numeric and stock_minimo <> 'NaN'::numeric from public.stock_resumen where id = p) is not true then
+    raise exception 'FALLO: el stock del producto quedó con NaN';
+  end if;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+begin
+  begin
+    insert into public.stock_movimientos (cuenta_id, producto_id, cantidad, tipo)
+      values (current_setting('t.kpa')::bigint, current_setting('t.sp1')::bigint, 'NaN'::numeric, 'entrada');
+    raise exception 'FALLO: la tabla aceptó un movimiento NaN';
+  exception when check_violation then null; end;
+  begin
+    update public.productos set stock_minimo = 'NaN'::numeric where id = current_setting('t.sp1')::bigint;
+    raise exception 'FALLO: la tabla aceptó un stock_minimo NaN';
+  exception when check_violation then null; end;
+end $$;
 
 select 'aislamiento_ok' as resultado;
 

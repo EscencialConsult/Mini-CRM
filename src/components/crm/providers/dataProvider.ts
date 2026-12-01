@@ -104,6 +104,19 @@ const RESOURCES: Record<string, ResourceConfig> = {
     writable: ["nombre", "descripcion", "precio", "activo"],
     busqueda: "sin_tildes",
   },
+  // Stock: cuánto hay de cada producto y sus movimientos. Solo lectura: se escriben con
+  // las funciones stock_registrar / stock_configurar y el descuento automático de las ventas
+  stock: {
+    table: "productos",
+    view: "stock_resumen",
+    writable: [],
+    busqueda: "sin_tildes",
+  },
+  stock_movimientos: {
+    table: "stock_movimientos",
+    view: "stock_movimientos_resumen",
+    writable: [],
+  },
   // Historial de difusiones por WhatsApp: solo lectura (las escribe la función `kapso-difusion`)
   difusiones: {
     table: "difusiones",
@@ -275,6 +288,14 @@ const traducirError = (error: unknown): unknown => {
     !texto.includes("constraint")
   ) {
     return new HttpError(body.message, 409, body);
+  }
+  // Un producto con movimientos de stock no se borra: se deja de controlar y se desactiva
+  if (body.code === "23503" && texto.includes("stock_movimientos")) {
+    return new HttpError(
+      "Este producto tiene movimientos de stock y no se puede borrar: dejá de controlar su stock y desactivalo",
+      409,
+      body,
+    );
   }
   if (body.code === "23503") {
     return new HttpError(

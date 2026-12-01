@@ -25,6 +25,8 @@ const MODULO_DE_RECURSO: Record<string, Modulo> = {
   etiquetas: "etiquetas",
   auditoria: "auditoria",
   difusiones: "difusiones",
+  stock: "stock",
+  stock_movimientos: "stock",
 };
 
 /**
@@ -50,6 +52,9 @@ const ACCIONES: Record<
     ventas: ["list"],
     // El historial se mira; el envío pasa por la función `kapso-difusion`
     difusiones: ["list", "show"],
+    // Se mira; las altas y los ajustes pasan por funciones de la base
+    stock: ["list"],
+    stock_movimientos: ["list"],
   },
   vendedor: {
     // Borrado definitivo solo del administrador; el vendedor inactiva
@@ -68,6 +73,10 @@ const ACCIONES: Record<
     // Solo lectura: las ganadas se editan desde el Tablero
     ventas: ["list"],
     auditoria: ["list", "show"],
+    // Si el administrador se las cedió: ve el historial; enviar pasa por la función
+    difusiones: ["list", "show"],
+    stock: ["list"],
+    stock_movimientos: ["list"],
   },
 };
 

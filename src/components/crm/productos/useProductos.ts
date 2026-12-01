@@ -1,8 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useGetList } from "ra-core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useDataProvider } from "ra-core";
 import { useCallback, useMemo } from "react";
 
 import type { Producto } from "../domain/types";
+import { traerTodo } from "../shared/traerTodo";
 
 const CINCO_MINUTOS = 5 * 60 * 1000;
 
@@ -12,15 +13,17 @@ const CINCO_MINUTOS = 5 * 60 * 1000;
  * pero una oportunidad vieja puede tenerlos.
  */
 export const useProductos = () => {
-  const { data, isPending, error } = useGetList<Producto>(
-    "productos",
-    {
-      pagination: { page: 1, perPage: 1000 },
-      sort: { field: "nombre", order: "ASC" },
-      meta: { columns: ["id", "nombre", "descripcion", "precio", "activo"] },
-    },
-    { staleTime: CINCO_MINUTOS },
-  );
+  const dataProvider = useDataProvider();
+  const { data, isPending, error } = useQuery({
+    // Empieza con «productos»: useRefrescarProductos lo invalida junto con las listas
+    queryKey: ["productos", "catalogo-completo"],
+    staleTime: CINCO_MINUTOS,
+    queryFn: () =>
+      traerTodo<Producto>(dataProvider, "productos", {
+        sort: { field: "nombre", order: "ASC" },
+        meta: { columns: ["id", "nombre", "descripcion", "precio", "activo"] },
+      }),
+  });
 
   return useMemo(() => {
     const productos = data ?? [];

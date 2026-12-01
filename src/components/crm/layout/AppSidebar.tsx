@@ -33,6 +33,7 @@ import {
   useModulos,
 } from "../providers/authProvider";
 import { useConteoSolicitudes } from "../cuentas/useSolicitudes";
+import { useConteoParaReponer } from "../stock/useStockPorProducto";
 import {
   IconoActividades,
   IconoAuditoria,
@@ -43,6 +44,7 @@ import {
   IconoInicio,
   IconoDifusiones,
   IconoLandings,
+  IconoStock,
   IconoOportunidades,
   IconoPedidos,
   IconoProductos,
@@ -94,6 +96,7 @@ export const AppSidebar = () => {
   const esAdministrador = useEsAdministrador();
   const esPlataforma = useEsPlataforma();
   const solicitudesPendientes = useConteoSolicitudes(esPlataforma);
+  const paraReponer = useConteoParaReponer(tiene("stock"));
   const visible = (item: ItemNavegacion) =>
     item.soloPlataforma
       ? esPlataforma
@@ -132,6 +135,14 @@ export const AppSidebar = () => {
         etiqueta: "Pedidos",
         Icono: IconoPedidos,
         activo: estaEn("/pedidos"),
+      },
+      {
+        modulo: "stock",
+        to: "/stock",
+        etiqueta: "Stock",
+        Icono: IconoStock,
+        activo: estaEn("/stock"),
+        aviso: paraReponer,
       },
       {
         modulo: "ventas",

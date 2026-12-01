@@ -143,11 +143,20 @@ const enviarTexto = async (phoneNumberId: string, telefono: string, texto: strin
   const cuerpo = JSON.stringify({ messaging_product: "whatsapp", to: telefono, type: "text", text: { body: texto } });
 
   for (let intento = 1; intento <= 2; intento++) {
-    const r = await fetch(`${base}/${phoneNumberId}/messages`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
-      body: cuerpo,
-    });
+    let r: Response;
+    try {
+      r = await fetch(`${base}/${phoneNumberId}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
+        body: cuerpo,
+        // Un envío colgado no frena al resto del lote
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch {
+      // Red cortada o timeout: se cuenta como no enviado, sin tirar abajo el procesamiento
+      console.error("kapso-webhook.envio_sin_respuesta", { intento });
+      return false;
+    }
     if (r.ok) return true;
     if (intento === 1 && (r.status === 409 || r.status === 429)) {
       const espera = Math.min(Number(r.headers.get("Retry-After")) || 1.5, 3) * 1000;
@@ -181,12 +190,13 @@ const registrarMensaje = async (cuentaId: number, m: MensajeEntrante): Promise<b
 
 /** Marca al cliente «No enviar WhatsApp» en la base (etiqueta + nota). */
 const marcarBaja = async (cuentaId: number, telefono: string): Promise<boolean> => {
-  const { data, error } = await admin.rpc("kapso_marcar_baja", { p_cuenta: cuentaId, p_telefono: telefono });
-  if (error) {
-    console.error("kapso-webhook.baja_fallida", errorSeguro(error));
-    return false;
+  // La función de la base es idempotente: se reintenta una vez porque perder una baja es lo más grave
+  for (let intento = 1; intento <= 2; intento++) {
+    const { data, error } = await admin.rpc("kapso_marcar_baja", { p_cuenta: cuentaId, p_telefono: telefono });
+    if (!error) return data === true;
+    console.error("kapso-webhook.baja_fallida", { intento, error: errorSeguro(error) });
   }
-  return data === true;
+  return false;
 };
 
 /**
@@ -230,6 +240,8 @@ const procesar = async ({ evento, idempotencia, version, cuerpo }: Entrega) => {
     // 3) Cada mensaje queda como nota en el cliente de SU cuenta (un lote nunca mezcla cuentas)
     const cuentas = new Map<string, number | null>();
     const registrados: { cuentaId: number; mensaje: MensajeEntrante }[] = [];
+    // Todos los que tienen cuenta y teléfono, estuvieran o no ya guardados: una baja se procesa siempre
+    const atendibles: { cuentaId: number; mensaje: MensajeEntrante }[] = [];
     const fallidos: string[] = [];
     for (const m of nuevos) {
       if (!cuentas.has(m.phoneNumberId)) cuentas.set(m.phoneNumberId, await cuentaDelNumero(m.phoneNumberId));
@@ -244,8 +256,15 @@ const procesar = async ({ evento, idempotencia, version, cuerpo }: Entrega) => {
         console.warn("kapso-webhook.sin_telefono", { conBsuid: !!m.bsuid });
         continue;
       }
-      if (await registrarMensaje(cuentaId, m)) registrados.push({ cuentaId, mensaje: m });
-      else fallidos.push(`recibido:${m.wamid}`);
+      try {
+        atendibles.push({ cuentaId, mensaje: m });
+        if (await registrarMensaje(cuentaId, m)) registrados.push({ cuentaId, mensaje: m });
+        else if (!pideBaja(m.texto)) fallidos.push(`recibido:${m.wamid}`);
+      } catch (error) {
+        // Un mensaje que falla no frena a los siguientes del lote
+        console.error("kapso-webhook.mensaje_fallido", errorSeguro(error));
+        fallidos.push(`recibido:${m.wamid}`);
+      }
     }
 
     // Lo que no se pudo guardar se suelta para poder reprocesarlo (Kapso no reintenta: ya se le dio 200)
@@ -256,16 +275,20 @@ const procesar = async ({ evento, idempotencia, version, cuerpo }: Entrega) => {
     // Con KAPSO_RESPUESTA_AUTOMATICA=no no se contesta nada, pero la baja se marca igual
     const contestar = Deno.env.get("KAPSO_RESPUESTA_AUTOMATICA") !== "no";
 
-    // 4) Pedidos de baja: se marca al cliente y se le confirma (una sola vez por mensaje)
+    // 4) Pedidos de baja: se marca al cliente y se le confirma. Se mira TODO mensaje de baja, también uno que
+    // ya estaba guardado (por ejemplo, si un intento anterior falló antes de marcarla): la base es idempotente
     const conversaciones: { cuentaId: number; mensaje: MensajeEntrante }[] = [];
-    for (const r of registrados) {
-      if (!pideBaja(r.mensaje.texto)) {
-        conversaciones.push(r);
-        continue;
+    for (const r of atendibles) {
+      if (!pideBaja(r.mensaje.texto)) continue;
+      try {
+        const hecha = await marcarBaja(r.cuentaId, r.mensaje.telefono);
+        if (hecha && contestar) await enviarTexto(r.mensaje.phoneNumberId, r.mensaje.telefono, MENSAJE_BAJA);
+        if (!hecha) console.error("kapso-webhook.baja_sin_marcar");
+      } catch (error) {
+        console.error("kapso-webhook.baja_con_error", errorSeguro(error));
       }
-      const hecha = await marcarBaja(r.cuentaId, r.mensaje.telefono);
-      if (hecha && contestar) await enviarTexto(r.mensaje.phoneNumberId, r.mensaje.telefono, MENSAJE_BAJA);
     }
+    for (const r of registrados) if (!pideBaja(r.mensaje.texto)) conversaciones.push(r);
     if (!contestar) return;
 
     // 5) Una sola respuesta automática por cliente cada 30 minutos desde la última
@@ -275,9 +298,14 @@ const procesar = async ({ evento, idempotencia, version, cuerpo }: Entrega) => {
       const ultimo = grupo[grupo.length - 1];
       const cuentaId = conversaciones.find((c) => c.mensaje === ultimo)!.cuentaId;
       const clave = `respuesta:${cuentaId}:${ultimo.telefono}`;
-      if (!(await reservarRespuesta(clave, cuentaId))) continue;
-      // Si el envío falla se suelta la reserva: el próximo mensaje del cliente vuelve a intentarlo
-      if (!(await enviarTexto(ultimo.phoneNumberId, ultimo.telefono, texto))) await soltar([clave]);
+      try {
+        if (!(await reservarRespuesta(clave, cuentaId))) continue;
+        // Si el envío falla se suelta la reserva: el próximo mensaje del cliente vuelve a intentarlo
+        if (!(await enviarTexto(ultimo.phoneNumberId, ultimo.telefono, texto))) await soltar([clave]);
+      } catch (error) {
+        console.error("kapso-webhook.respuesta_fallida", errorSeguro(error));
+        await soltar([clave]).catch(() => undefined);
+      }
     }
   } catch (error) {
     console.error("kapso-webhook.proceso_fallido", { evento, error: errorSeguro(error) });
@@ -296,6 +324,10 @@ Deno.serve(async (req) => {
     console.error("kapso-webhook.sin_secreto: falta KAPSO_WEBHOOK_SECRET");
     return responder("server misconfigured", 500);
   }
+
+  // Un cuerpo enorme sin autenticar solo consume memoria: los webhooks de Kapso pesan unos pocos KB
+  const largo = Number(req.headers.get("content-length") ?? 0);
+  if (largo > 1_000_000) return responder("payload too large", 413);
 
   // La firma se calcula sobre los bytes crudos: se leen UNA vez y no se re-serializan.
   const crudo = new Uint8Array(await req.arrayBuffer());

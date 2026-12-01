@@ -1,5 +1,6 @@
 // Edge Function `kapso-difusion`: difusiones (envío masivo) de WhatsApp por las Broadcasts de Kapso.
-// Solo administradores activos de la cuenta. Ver DIFUSION.md (decisión, consentimiento y tablas).
+// Pueden usarla los administradores de la cuenta y los vendedores a quienes un administrador les cedió el módulo
+// «difusiones» (la cuenta además tiene que tenerlo activado). Ver DIFUSION.md (decisión, consentimiento y tablas).
 // Contrato (igual que `users` y `cuentas`): éxito → { data: … }; error → { message, code } con el HTTP que corresponde.
 //   POST { accion: "plantillas", numero_id? }
 //        → { data: { numero_id, plantillas: [{ id, nombre, idioma, categoria, cuerpo, variables[], formato, compatible, motivo_incompatible? }] } }
@@ -30,8 +31,10 @@ import {
   consumoDiario,
   contarConConsentimiento,
   contarMotivos,
+  denegacionDifusiones,
   esResultadoIncierto,
-  estadoLocal,
+  resolverEstado,
+  telefonosDeBaja,
   ETIQUETA_ACEPTA,
   ETIQUETA_BAJA,
   leerParametros,
@@ -87,8 +90,11 @@ interface Actor {
   cuenta_id: number;
 }
 
-/** JWT del llamador → administrador activo de una cuenta activa que tiene el módulo «difusiones». */
-const exigirAdministrador = async (req: Request): Promise<Actor> => {
+/**
+ * JWT del llamador → usuario activo de una cuenta activa y vigente que tiene el módulo «difusiones», y que es
+ * administrador o tiene ese módulo cedido en `usuarios.modulos`.
+ */
+const exigirUsuarioConDifusiones = async (req: Request): Promise<Actor> => {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) throw new HttpError(401, "Falta la sesión", "no_session");
   const { data: auth, error: authError } = await admin.auth.getUser(token);
@@ -96,11 +102,11 @@ const exigirAdministrador = async (req: Request): Promise<Actor> => {
 
   const { data: perfil } = await admin
     .from("usuarios")
-    .select("id, cuenta_id, rol, activo")
+    .select("id, cuenta_id, rol, activo, modulos")
     .eq("id", auth.user.id)
-    .maybeSingle<{ id: string; cuenta_id: number; rol: string; activo: boolean }>();
-  if (!perfil || !perfil.activo || perfil.rol !== "administrador") {
-    throw new HttpError(403, "Solo un administrador puede hacer difusiones", "not_allowed");
+    .maybeSingle<{ id: string; cuenta_id: number; rol: string; activo: boolean; modulos: string[] | null }>();
+  if (!perfil || !perfil.activo) {
+    throw new HttpError(403, "No tenés permiso para hacer difusiones: pedíselo a un administrador", "not_allowed");
   }
 
   const { data: cuenta } = await admin
@@ -113,11 +119,14 @@ const exigirAdministrador = async (req: Request): Promise<Actor> => {
   if (cuenta.prueba_hasta && Date.parse(cuenta.prueba_hasta) <= Date.now()) {
     throw new HttpError(403, "La prueba gratis de la cuenta terminó", "trial_ended");
   }
-  // El módulo lo activa la plataforma por cuenta. Un administrador tiene todos los módulos de su cuenta
-  // (como tiene_modulo()), así que no se mira `usuarios.modulos`: esta función usa la clave de servicio
-  // y no pasa por esa función de la base.
-  if (!cuenta.modulos.includes("difusiones")) {
+  // El módulo lo activa la plataforma por cuenta; dentro de la cuenta, el administrador lo tiene siempre (como
+  // tiene_modulo()) y un vendedor solo si se lo cedieron. Esta función usa la clave de servicio: no pasa por la base.
+  const denegado = denegacionDifusiones(perfil, cuenta.modulos);
+  if (denegado === "module_missing") {
     throw new HttpError(403, "Las difusiones no están activadas en tu cuenta", "module_missing");
+  }
+  if (denegado) {
+    throw new HttpError(403, "No tenés permiso para hacer difusiones: pedíselo a un administrador", "not_allowed");
   }
   return { id: perfil.id, cuenta_id: perfil.cuenta_id };
 };
@@ -141,6 +150,9 @@ const kapso = async (metodo: string, ruta: string, cuerpo?: unknown, api: "platf
       method: metodo,
       headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
       body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+      // Sin tope, un Kapso colgado dejaría la función esperando hasta que la corte la plataforma. Cortar por
+      // tiempo es igual a cortar la red: no se sabe si el pedido llegó (kapso_network → result_unknown)
+      signal: AbortSignal.timeout(20_000),
     });
     bruto = await r.text();
   } catch {
@@ -175,14 +187,42 @@ const kapso = async (metodo: string, ruta: string, cuerpo?: unknown, api: "platf
 
 // ---- Base -------------------------------------------------------------------------------------
 
-/** Ids de las etiquetas de consentimiento y de baja en el catálogo de la cuenta. */
+/**
+ * Ids de las etiquetas de consentimiento y de baja en el catálogo de la cuenta. Como en
+ * `clientes_marcar_acepta_whatsapp`, pueden coincidir varias (nombres que solo difieren en tildes o espacios): la de
+ * consentimiento es la de menor id y las de baja son TODAS, ordenadas por id.
+ */
 const leerEtiquetas = async (cuentaId: number) => {
-  const { data, error } = await admin.from("etiquetas").select("id, nombre").eq("cuenta_id", cuentaId);
+  const { data, error } = await admin.from("etiquetas").select("id, nombre").eq("cuenta_id", cuentaId).order("id");
   if (error) throw new HttpError(500, "No se pudieron leer las etiquetas", "tags_failed");
-  const buscar = (nombre: string) =>
-    (data ?? []).find((e: { id: number; nombre: string }) => normalizarNombre(e.nombre) === normalizarNombre(nombre))?.id ??
-    null;
-  return { acepta: buscar(ETIQUETA_ACEPTA) as number | null, baja: buscar(ETIQUETA_BAJA) as number | null };
+  const coinciden = (nombre: string): number[] =>
+    ((data ?? []) as { id: number; nombre: string }[])
+      .filter((e) => normalizarNombre(e.nombre) === normalizarNombre(nombre))
+      .map((e) => e.id)
+      .sort((a, b) => a - b);
+  return { acepta: (coinciden(ETIQUETA_ACEPTA)[0] ?? null) as number | null, baja: coinciden(ETIQUETA_BAJA) };
+};
+
+/**
+ * Teléfonos de TODOS los clientes de la cuenta con alguna etiqueta de baja (pedidos o no), de a mil. La baja del
+ * webhook marca una sola ficha por teléfono: si la misma persona tiene otra ficha con ese número, hay que
+ * excluirla también. Si no se puede leer, no se envía nada (mejor no mandar que mandarle a quien pidió la baja).
+ */
+const leerTelefonosEnBaja = async (cuentaId: number, idsBaja: readonly number[]): Promise<Set<string>> => {
+  const telefonos = new Set<string>();
+  if (!idsBaja.length) return telefonos;
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await admin
+      .from("clientes")
+      .select("id, telefono")
+      .eq("cuenta_id", cuentaId)
+      .overlaps("etiquetas", [...idsBaja])
+      .order("id")
+      .range(desde, desde + 999);
+    if (error) throw new HttpError(500, "No se pudieron leer las bajas", "unsubscribed_failed");
+    for (const telefono of telefonosDeBaja((data ?? []) as { telefono: string | null }[])) telefonos.add(telefono);
+    if ((data?.length ?? 0) < 1000) return telefonos;
+  }
 };
 
 const leerClientes = async (cuentaId: number, ids: number[]): Promise<ClienteDifusion[]> => {
@@ -222,10 +262,10 @@ const numeroDeLaCuenta = async (cuentaId: number, numeroId: unknown) => {
 const difusionDeLaCuenta = async (cuentaId: number, id: unknown) => {
   const { data } = await admin
     .from("difusiones")
-    .select("id, cuenta_id, kapso_broadcast_id, estado")
+    .select("id, cuenta_id, kapso_broadcast_id, estado, terminada_en")
     .eq("id", Number(id))
     .eq("cuenta_id", cuentaId)
-    .maybeSingle<{ id: number; cuenta_id: number; kapso_broadcast_id: string; estado: string }>();
+    .maybeSingle<{ id: number; cuenta_id: number; kapso_broadcast_id: string; estado: string; terminada_en: string | null }>();
   // De otra cuenta se trata como inexistente
   if (!data) throw new HttpError(404, "Difusión no encontrada", "not_found");
   return data;
@@ -320,7 +360,15 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
   }
 
   const clientes = await leerClientes(actor.cuenta_id, ids);
-  const { destinatarios, excluidos } = seleccionarDestinatarios(ids, clientes, etiquetas.acepta, etiquetas.baja, leidos.parametros);
+  const telefonosEnBaja = await leerTelefonosEnBaja(actor.cuenta_id, etiquetas.baja);
+  const { destinatarios, excluidos } = seleccionarDestinatarios(
+    ids,
+    clientes,
+    etiquetas.acepta,
+    etiquetas.baja,
+    leidos.parametros,
+    telefonosEnBaja,
+  );
   const resumen = { pedidos: new Set(ids).size, a_enviar: destinatarios.length, excluidos: contarMotivos(excluidos) };
 
   if (simular) {
@@ -349,6 +397,26 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
   const yaEnviados = consumoDiario(recientes ?? []);
   if (yaEnviados + destinatarios.length > maximoDia) {
     throw new HttpError(429, `Tope de ${maximoDia} mensajes cada 24 h por cuenta (ya van ${yaEnviados})`, "daily_limit");
+  }
+
+  // Doble clic o reintento apurado: si la cuenta ya tiene una difusión con esta plantilla recién creada o
+  // enviándose, no se crea otra. (Es una verificación, no un bloqueo atómico; alcanza para el doble envío.)
+  const hace2Minutos = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const { data: parecidas, error: errorDuplicada } = await admin
+    .from("difusiones")
+    .select("id")
+    .eq("cuenta_id", actor.cuenta_id)
+    .eq("plantilla_id", plantilla.id)
+    .in("estado", ["borrador", "enviando"])
+    .gte("creada_en", hace2Minutos)
+    .limit(1);
+  if (errorDuplicada) throw new HttpError(500, "No se pudo verificar si ya hay un envío en curso", "duplicate_check_failed");
+  if ((parecidas ?? []).length > 0) {
+    throw new HttpError(
+      409,
+      "Ya hay una difusión con esta plantilla enviándose o en borrador: esperá un momento",
+      "duplicate_send",
+    );
   }
 
   // 1) Broadcast en borrador (todavía no se manda nada)
@@ -480,20 +548,14 @@ const estado = async (actor: Actor, body: Record<string, unknown>) => {
     omitidos_por_baja: d.suppressed_count,
     motivo_corte: d.stop_reason,
   };
-  // draft → borrador; scheduled/copying/sending → enviando; un estado desconocido no pisa el guardado
-  const local = estadoLocal(d.status);
-  const terminal = local === "completada" || local === "detenida" || local === "fallida";
+  // draft → borrador; scheduled/copying/sending → enviando; un estado desconocido no pisa el guardado; un draft de
+  // Kapso no degrada una difusión nuestra «fallida» o «detenida»; terminada_en se fija una sola vez
+  const { estado: estadoActual, cambios } = resolverEstado(dif, d.status, new Date().toISOString());
   await admin
     .from("difusiones")
-    .update({
-      ...(local ? { estado: local } : {}),
-      // Si el estado real ya se conoce y no es un fallo, se limpia la nota «no se pudo confirmar el inicio»
-      ...(local && local !== "fallida" ? { error: null } : {}),
-      metricas,
-      ...(terminal ? { terminada_en: new Date().toISOString() } : {}),
-    })
+    .update({ ...cambios, metricas })
     .eq("id", dif.id);
-  return { id: dif.id, estado: local ?? dif.estado, ...metricas };
+  return { id: dif.id, estado: estadoActual, ...metricas };
 };
 
 const detener = async (actor: Actor, body: Record<string, unknown>) => {
@@ -507,7 +569,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (req.method !== "POST") return responderError(405, "Método no permitido", "method_not_allowed");
   try {
-    const actor = await exigirAdministrador(req);
+    const actor = await exigirUsuarioConDifusiones(req);
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || typeof body !== "object") throw new HttpError(400, "Cuerpo inválido", "invalid_body");
     switch (body.accion ?? "enviar") {

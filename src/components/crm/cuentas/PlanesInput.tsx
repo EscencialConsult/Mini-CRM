@@ -3,8 +3,10 @@ import { useFormContext, useWatch } from "react-hook-form";
 
 import { cn } from "@/lib/utils";
 
-import type { Modulo } from "../domain/modulos";
+import { nombreModulo, type Modulo } from "../domain/modulos";
 import {
+  COMPLEMENTOS,
+  complementosPara,
   PLANES,
   PRECIO_USUARIO_EXTRA,
   planDe,
@@ -26,9 +28,11 @@ export const PlanesInput = () => {
   const modulos = useWatch({ name: "modulos" }) as Modulo[] | undefined;
   const maximo = useWatch({ name: "max_usuarios" });
   const actual = planDe(modulos, maximo);
+  const complementos = COMPLEMENTOS.filter((c) => modulos?.includes(c));
 
   const elegir = (plan: PlanComercial) => {
-    setValue("modulos", plan.modulos, {
+    // Cambiar de plan no le saca a la cuenta lo que contrató aparte (si el plan nuevo lo admite)
+    setValue("modulos", [...plan.modulos, ...complementosPara(modulos, plan)], {
       shouldDirty: true,
       shouldValidate: true,
     });
@@ -80,7 +84,9 @@ export const PlanesInput = () => {
         {actual ? (
           <>
             Plan <strong>{actual.nombre}</strong>
-            {modulos?.includes("asistente_altas") && " con Asistente: altas"}.
+            {complementos.length > 0 &&
+              ` con ${complementos.map((c) => nombreModulo(c)).join(", ")}`}
+            .
           </>
         ) : (
           <>

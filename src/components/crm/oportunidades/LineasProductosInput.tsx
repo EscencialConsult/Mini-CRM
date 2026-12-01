@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 
 import { formatMoneda } from "../domain/format";
 import { useProductos } from "../productos/useProductos";
+import { avisoDeStock } from "../stock/logica";
+import { useStockPorProducto } from "../stock/useStockPorProducto";
 import {
   LINEA_VACIA,
   subtotalDe,
@@ -32,6 +34,31 @@ const validarDescuento = [
   maxValue(100, "Entre 0 y 100"),
 ];
 
+/** Cuánto stock hay del producto de la línea; nada si no controla stock. Una venta ya ganada ya lo descontó. */
+const AvisoStock = ({
+  stock,
+  cantidad,
+}: {
+  stock: number | null | undefined;
+  cantidad: number;
+}) => {
+  if (stock === undefined || stock === null) return null;
+  const aviso = avisoDeStock(Number(stock), cantidad);
+  return (
+    <p
+      className={
+        aviso.tono === "peligro"
+          ? "text-sm text-destructive"
+          : aviso.tono === "aviso"
+            ? "text-sm text-warning-foreground"
+            : "text-sm text-muted-foreground"
+      }
+    >
+      {aviso.texto}
+    </p>
+  );
+};
+
 /**
  * Productos de la oportunidad: una línea por producto (cantidad, precio
  * unitario y descuento). El importe es la suma de los subtotales y el título
@@ -49,6 +76,9 @@ export const LineasProductosInput = () => {
   });
   const lineas = (useWatch({ name: "productos" }) ?? []) as LineaFormulario[];
   const { activos, porId } = useProductos();
+  // Con el módulo Stock, al elegir un producto se ve cuánto hay (solo un aviso: la venta no se bloquea)
+  const { porId: stockDe } = useStockPorProducto();
+  const resultado = useWatch({ name: "resultado" });
   const { errors } = useFormState({ name: "productos" });
   const error = errors.productos as
     { message?: string; root?: { message?: string } } | undefined;
@@ -150,6 +180,14 @@ export const LineasProductosInput = () => {
               </output>
             </div>
           </div>
+          {resultado !== "ganada" && (
+            <AvisoStock
+              stock={
+                stockDe.get(Number(lineas[indice]?.producto_id))?.stock_actual
+              }
+              cantidad={Number(lineas[indice]?.cantidad)}
+            />
+          )}
         </div>
       ))}
 

@@ -42,7 +42,7 @@ El consentimiento es responsabilidad nuestra (Kapso no lo pide). Propuesta con l
 ## Edge Function `supabase/functions/kapso-difusion/`
 
 - `index.ts` (Deno, `fetch` directo; solo `supabase-js`, como `users` y `cuentas`) y `difusion.ts` (lógica pura) con `difusion.prueba.mjs` (`node supabase/functions/kapso-difusion/difusion.prueba.mjs` → ok).
-- Autenticación igual que `users`: JWT → administrador **activo** de una cuenta **activa** y sin prueba vencida, y con el módulo **`difusiones`** en la cuenta (lo activa la plataforma por cuenta; si falta: 403 `module_missing`, «Las difusiones no están activadas en tu cuenta»). Un administrador tiene todos los módulos de su cuenta, igual que `tiene_modulo()`, así que **no** se mira `usuarios.modulos`; un vendedor nunca entra (la función exige rol administrador). `users` rechaza dar `difusiones` a un vendedor (400 `invalid_modules`) y se lo quita a quien pasa a vendedor; `cuentas` no lo incluye por defecto en una cuenta nueva (se activa al crear o editar) y exige que la cuenta tenga `clientes`. Se publica **con** verificación de JWT.
+- Autenticación igual que `users`: JWT → usuario **activo** de una cuenta **activa** y sin prueba vencida. La **cuenta** tiene que tener el módulo **`difusiones`** (lo activa la plataforma por cuenta; si falta: 403 `module_missing`, «Las difusiones no están activadas en tu cuenta») y el usuario tiene que ser **administrador** (tiene todos los módulos de su cuenta, igual que `tiene_modulo()`) o un **vendedor al que un administrador le cedió `difusiones`** en `usuarios.modulos` (si no: 403 `not_allowed`, «No tenés permiso para hacer difusiones: pedíselo a un administrador»). `estado` y `detener` sirven a cualquier usuario con ese permiso sobre las difusiones de SU cuenta (no solo las propias). `users` ya no limita el módulo por rol; exige que la cuenta lo tenga y `clientes`. `cuentas` no lo incluye por defecto en una cuenta nueva (se activa al crear o editar), exige `clientes` y responde 409 `broadcast_running` si se intenta quitar con una difusión enviándose. Se publica **con** verificación de JWT.
 - `POST { nombre, plantilla_id, cliente_ids[], parametros?, numero_id?, simular? }`:
   - Los clientes se leen filtrando por la cuenta del JWT (la clave de servicio salta RLS). Un id de otra cuenta sale como `no_encontrado`.
   - Excluye con motivo: `no_encontrado`, `inactivo`, `pidio_baja`, `sin_consentimiento`, `sin_telefono`, `telefono_invalido`, `telefono_repetido`, `parametro_vacio`.
@@ -107,7 +107,7 @@ Con RLS + `aislar_cuenta`, `select` para `authenticated` (el historial se lista 
 
 ## Contrato de la función (para la UI)
 
-Todas las acciones son `POST` a `/functions/v1/kapso-difusion` con la sesión del administrador. Éxito: `{ "data": … }`. Error: `{ "message": "…", "code": "…" }` (mismo formato que `users` y `cuentas`).
+Todas las acciones son `POST` a `/functions/v1/kapso-difusion` con la sesión de un usuario con permiso de difusiones. Éxito: `{ "data": … }`. Error: `{ "message": "…", "code": "…" }` (mismo formato que `users` y `cuentas`).
 
 **`{ "accion": "plantillas", "numero_id"?: number }`** → `data: { numero_id, plantillas: [{ id, nombre, idioma, categoria, cuerpo, variables: string[], formato: "NAMED"|"POSITIONAL", compatible: boolean, motivo_incompatible?: string }] }`. Solo plantillas APROBADAS del WABA del número de la cuenta; las compatibles primero. `id` es el `plantilla_id` que se manda a `enviar`. Cómo se obtiene: `GET /platform/v1/whatsapp/phone_numbers/{phone_number_id}` → `business_account_id` ([get-phone-number](https://docs.kapso.ai/api/platform/v1/phone-numbers/get-phone-number.md)) y `GET /meta/whatsapp/v24.0/{business_account_id}/message_templates?status=APPROVED&limit=100` ([list-message-templates](https://docs.kapso.ai/api/meta/whatsapp/templates/list-message-templates.md)). Sin `compatible` no se puede enviar: posicionales (`{{1}}`), encabezado con variables o multimedia, botones con variable o de tipo no soportado (copiar código, flow, catálogo…), categoría AUTHENTICATION, componentes raros.
 
@@ -137,9 +137,18 @@ Cada envío suma lo que Kapso aceptó (`total_agregados`); mientras eso no está
 
 ## Pantalla en el CRM (hecha)
 
-`src/components/crm/difusiones/` — botón «Difusión por WhatsApp» en Clientes (solo administradores).
+`src/components/crm/difusiones/` — botón «Difusión por WhatsApp» en Clientes (administradores y vendedores con el módulo «difusiones»).
 
 - **Nueva difusión:** nombre, plantilla aprobada (la lista sale de la acción `plantillas`), variables (nombre, apellido, nombre completo, razón social o texto fijo), grupo (los que aceptaron, acotable por otra etiqueta; máximo 500), «Revisar antes de enviar» (simulacro: a cuántos, quién queda afuera y por qué, mensajes de muestra) y confirmación explícita.
 - **Marcar consentimiento en grupo:** «¿Tus clientes ya aceptaron recibir mensajes? Marcalos de una vez». Agrega la etiqueta «Acepta WhatsApp» a un grupo con una confirmación de que dieron permiso. Nunca toca a quien tiene «No enviar WhatsApp» ni a quien no tiene teléfono; el cambio queda en la auditoría de cada ficha.
 - **Historial:** estado, métricas, «Actualizar» y «Detener» (solo mientras se envía).
 - Pruebas de la lógica: `node scripts/probar-difusiones.mjs`.
+
+## Revisión independiente: correcciones (kapso-difusion)
+
+- **La baja alcanza a todas las fichas del mismo teléfono.** El webhook marca como baja una sola ficha por teléfono. Antes, con dos fichas del mismo número (A con «No enviar WhatsApp», B sin la etiqueta), B recibía marketing. Ahora la función lee de la cuenta TODOS los clientes con alguna etiqueta de baja (de a mil, no solo los pedidos), arma el conjunto de teléfonos normalizados y excluye con motivo `pidio_baja` a todo pedido cuyo teléfono esté en él. Si esa lectura falla, no se envía nada (500 `unsubscribed_failed`).
+- **Varias etiquetas de baja:** si hay más de una que coincide por nombre (diferencias de tildes o espacios), se respetan todas, ordenadas por id, igual que `clientes_marcar_acepta_whatsapp`.
+- **Tiempo máximo con Kapso:** cada llamada corta a los 20 s (`AbortSignal.timeout`) y se trata como un corte de red: `kapso_network`, es decir, resultado incierto (`result_unknown` al crear o iniciar el envío).
+- **`estado` no degrada ni borra:** un `draft` en Kapso ya no pasa a «borrador» una difusión local «fallida» o «detenida», ni le borra el error; `terminada_en` se fija una sola vez.
+- **Doble envío:** si ya hay una difusión de la misma cuenta y plantilla en «borrador» o «enviando» creada en los últimos 2 minutos, responde 409 `duplicate_send` («Ya hay una difusión con esta plantilla enviándose o en borrador: esperá un momento»). Es una verificación, no un bloqueo atómico: dos pedidos exactamente simultáneos podrían pasar los dos.
+- Códigos nuevos a mostrar: `duplicate_send` (409), `unsubscribed_failed` (500), `duplicate_check_failed` (500).

@@ -22,6 +22,7 @@ type Modulo =
   | "pedidos"
   | "actividades"
   | "productos"
+  | "stock"
   | "ventas"
   | "landings"
   | "etiquetas"
@@ -71,6 +72,7 @@ const MODULOS: readonly Modulo[] = [
   "pedidos",
   "actividades",
   "productos",
+  "stock",
   "ventas",
   "landings",
   "etiquetas",
@@ -125,6 +127,7 @@ const leerModulos = (valor: unknown): Modulo[] => {
     ["asistente_altas", "asistente", "Asistente: altas requiere el módulo Asistente"],
     ["importacion", "clientes", "Carga masiva requiere el módulo Clientes"],
     ["difusiones", "clientes", "Difusiones requiere el módulo Clientes"],
+    ["stock", "productos", "Stock requiere el módulo Productos"],
   ];
   for (const [complemento, principal, mensaje] of requiere) {
     if (valor.includes(complemento) && !valor.includes(principal)) {
@@ -430,9 +433,9 @@ const listarCuentas = async () => {
 
 const crearCuenta = async (actor: Plataforma, body: Record<string, unknown>) => {
   const nombre = leerNombre(body.nombre);
-  // Sin indicar módulos, la cuenta nueva lleva todo menos los extras del plan: el asistente y las difusiones
-  // (la plataforma los activa cuenta por cuenta, al crearla o editándola)
-  const EXTRAS_DEL_PLAN: readonly Modulo[] = ["asistente", "asistente_altas", "difusiones"];
+  // Sin indicar módulos, la cuenta nueva lleva todo menos los extras del plan: el asistente, las difusiones
+  // y el stock (la plataforma los activa cuenta por cuenta, al crearla o editándola)
+  const EXTRAS_DEL_PLAN: readonly Modulo[] = ["asistente", "asistente_altas", "difusiones", "stock"];
   const modulos =
     body.modulos === undefined
       ? MODULOS.filter((modulo) => !EXTRAS_DEL_PLAN.includes(modulo))
@@ -572,11 +575,16 @@ const actualizarCuenta = async (actor: Plataforma, body: Record<string, unknown>
     if (!mismosModulos(modulos, actual.modulos)) cambios.modulos = modulos;
     // Sin el módulo la cuenta no puede ver ni detener lo que está enviando: el envío seguiría en Kapso
     if (actual.modulos.includes("difusiones") && !modulos.includes("difusiones")) {
-      const { count } = await admin
+      const { count, error: errorConteo } = await admin
         .from("difusiones")
         .select("id", { count: "exact", head: true })
         .eq("cuenta_id", actual.id)
         .eq("estado", "enviando");
+      // Si no se puede comprobar, no se quita el módulo (mejor frenar que dejar un envío sin control)
+      if (errorConteo) {
+        console.error("cuentas.conteo_difusiones_fallido", { code: errorConteo.code ?? null });
+        throw new HttpError(500, "No se pudo comprobar si hay difusiones en curso: reintentá", "broadcast_check_failed");
+      }
       if ((count ?? 0) > 0) {
         throw new HttpError(
           409,

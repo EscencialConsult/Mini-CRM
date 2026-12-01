@@ -132,17 +132,22 @@ export interface Seleccion {
 
 /**
  * Filtra la lista pedida. Un cliente entra solo si: existe en la cuenta, está activo, tiene la etiqueta
- * de consentimiento, NO tiene la de baja, su teléfono es válido y no está repetido (un mismo número en
- * dos fichas recibe una sola vez), y todas las variables de la plantilla tienen valor.
- * `etiquetaAcepta` / `etiquetaBaja`: ids del catálogo de la cuenta (null si la etiqueta no existe: la baja
- * inexistente no excluye a nadie, el consentimiento inexistente se valida antes, en el llamador).
+ * de consentimiento, NO tiene ninguna de baja, su teléfono es válido, NO figura en la lista de teléfonos en baja
+ * y no está repetido (un mismo número en dos fichas recibe una sola vez), y todas las variables de la plantilla
+ * tienen valor.
+ * `etiquetaAcepta`: id del catálogo de la cuenta (que exista se valida antes, en el llamador).
+ * `etiquetasBaja`: TODOS los ids de «No enviar WhatsApp» (puede haber más de uno; vacío = ninguno).
+ * `telefonosEnBaja`: teléfonos normalizados (ver `telefonosDeBaja`) de TODOS los clientes de la cuenta con
+ * alguna etiqueta de baja, pedidos o no: la baja es de la persona que escribió, y la misma persona puede tener
+ * dos fichas con el mismo número. Si no, la ficha sin la etiqueta recibiría marketing.
  */
 export const seleccionarDestinatarios = (
   idsPedidos: readonly number[],
   clientes: readonly ClienteDifusion[],
   etiquetaAcepta: number,
-  etiquetaBaja: number | null,
+  etiquetasBaja: readonly number[],
   parametros: readonly Parametro[],
+  telefonosEnBaja: ReadonlySet<string> = new Set(),
 ): Seleccion => {
   const porId = new Map(clientes.map((c) => [c.id, c]));
   const excluidos: Exclusion[] = [];
@@ -165,7 +170,7 @@ export const seleccionarDestinatarios = (
       continue;
     }
     // La baja manda sobre el consentimiento
-    if (etiquetaBaja !== null && cliente.etiquetas.includes(etiquetaBaja)) {
+    if (etiquetasBaja.some((id) => cliente.etiquetas.includes(id))) {
       excluir("pidio_baja");
       continue;
     }
@@ -180,6 +185,11 @@ export const seleccionarDestinatarios = (
     const tel = telefonoParaKapso(cliente.telefono);
     if (tel.estado === "invalido") {
       excluir("telefono_invalido");
+      continue;
+    }
+    // La misma persona con otra ficha (sin la etiqueta) que pidió la baja
+    if (telefonosEnBaja.has(tel.telefono)) {
+      excluir("pidio_baja");
       continue;
     }
     if (vistos.has(tel.telefono)) {
@@ -206,6 +216,16 @@ export const seleccionarDestinatarios = (
     });
   }
   return { destinatarios, excluidos };
+};
+
+/** Los teléfonos (con «+», normalizados) de las fichas que se pasan; las que no tienen un teléfono válido se saltean. */
+export const telefonosDeBaja = (clientes: readonly { telefono: string | null }[]): Set<string> => {
+  const telefonos = new Set<string>();
+  for (const c of clientes) {
+    const tel = telefonoParaKapso(c.telefono);
+    if (tel.estado === "ok") telefonos.add(tel.telefono);
+  }
+  return telefonos;
 };
 
 /** Cuenta las exclusiones por motivo, para el resumen. */
@@ -376,6 +396,29 @@ export const esResultadoIncierto = (codigo: string | undefined) =>
 export const contarConConsentimiento = (clientes: readonly ClienteDifusion[], etiquetaAcepta: number) =>
   clientes.filter((c) => c.etiquetas.includes(etiquetaAcepta)).length;
 
+// ---- Permiso ----------------------------------------------------------------------------------
+
+export type DenegacionDifusiones = "not_allowed" | "module_missing";
+
+/**
+ * ¿Puede este usuario hacer difusiones? Hace falta que la CUENTA tenga el módulo (lo activa la plataforma) y que
+ * el usuario sea administrador (que tiene todos los módulos de su cuenta, igual que `tiene_modulo()`) o que un
+ * administrador le haya cedido «difusiones» en `usuarios.modulos`. Null = puede.
+ */
+export const denegacionDifusiones = (
+  perfil: { rol: string; activo: boolean; modulos: readonly string[] | null },
+  modulosCuenta: readonly string[],
+): DenegacionDifusiones | null => {
+  if (!perfil.activo) return "not_allowed";
+  if (!modulosCuenta.includes("difusiones")) return "module_missing";
+  if (perfil.rol === "administrador") return null;
+  // Un vendedor necesita las difusiones cedidas Y el módulo de clientes: esta función lee los clientes con la clave de
+  // servicio, y sin «clientes» podría mandarle a personas que la pantalla no le deja ver
+  const propios = perfil.modulos ?? [];
+  if (propios.includes("difusiones") && propios.includes("clientes")) return null;
+  return "not_allowed";
+};
+
 // ---- Estado y tope diario ---------------------------------------------------------------------
 
 export type EstadoLocal = "borrador" | "enviando" | "completada" | "detenida" | "fallida";
@@ -398,6 +441,31 @@ export const estadoLocal = (estadoKapso: unknown): EstadoLocal | null => {
     default:
       return null;
   }
+};
+
+/**
+ * Qué se guarda al consultar el estado de una difusión en Kapso. Reglas: un estado desconocido no pisa el
+ * guardado; un `draft` en Kapso no degrada una difusión local «fallida» o «detenida» (ni borra su error); la
+ * nota de error solo se limpia cuando el estado real se conoce y no es un fallo; y `terminada_en` se fija una
+ * sola vez (no se corre cada vez que se consulta).
+ */
+export const resolverEstado = (
+  actual: { estado: string; terminada_en: string | null },
+  estadoKapso: unknown,
+  ahora: string,
+): { estado: string; cambios: Record<string, unknown> } => {
+  const local = estadoLocal(estadoKapso);
+  const protegida = local === "borrador" && (actual.estado === "fallida" || actual.estado === "detenida");
+  if (local === null || protegida) return { estado: actual.estado, cambios: {} };
+  const terminal = local === "completada" || local === "detenida" || local === "fallida";
+  return {
+    estado: local,
+    cambios: {
+      estado: local,
+      ...(local !== "fallida" ? { error: null } : {}),
+      ...(terminal && !actual.terminada_en ? { terminada_en: ahora } : {}),
+    },
+  };
 };
 
 export interface FilaConsumo {

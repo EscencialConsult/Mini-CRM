@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, MessageCircle, RefreshCw } from "lucide-react";
 import { useDataProvider, useNotify } from "ra-core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -129,6 +129,8 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
   );
   const [errorRevision, setErrorRevision] = useState<string | null>(null);
   const [revisando, setRevisando] = useState(false);
+  // Cuenta las veces que cambió lo elegido: una respuesta de una revisión vieja se descarta
+  const revision = useRef(0);
   const [confirmado, setConfirmado] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [creando, setCreando] = useState(false);
@@ -174,25 +176,31 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
 
   // Cualquier cambio en lo elegido invalida la revisión anterior
   useEffect(() => {
+    revision.current += 1;
     setSimulacion(null);
     setErrorRevision(null);
     setConfirmado(false);
     setPedidoRevisado(null);
+    setRevisando(false);
   }, [plantillaId, config, filtroEtiqueta, nombre, idsKey]);
 
   const revisar = async () => {
     const listo = pedido();
     if (!listo) return;
+    const mia = revision.current;
     setRevisando(true);
     setErrorRevision(null);
     try {
       const hecha = await api.simular(listo);
+      // Si mientras tanto cambió algo, esta respuesta es de un pedido que ya no es el actual
+      if (mia !== revision.current) return;
       setPedidoRevisado(listo);
       setSimulacion(hecha);
     } catch (causa) {
+      if (mia !== revision.current) return;
       setErrorRevision(mensajeDe(causa, "No se pudo revisar la difusión"));
     } finally {
-      setRevisando(false);
+      if (mia === revision.current) setRevisando(false);
     }
   };
 
@@ -300,7 +308,9 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
             </p>
           )}
           <DialogFooter>
-            <Button onClick={onClose}>Listo</Button>
+            <Button className="min-h-10" onClick={onClose}>
+              Listo
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -406,7 +416,11 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
                   </p>
                 </AlertDescription>
               </Alert>
-              <Button onClick={crearEtiqueta} disabled={creando}>
+              <Button
+                className="min-h-10"
+                onClick={crearEtiqueta}
+                disabled={creando}
+              >
                 Crear la etiqueta «{ETIQUETA_ACEPTA}»
               </Button>
             </div>
@@ -540,6 +554,7 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
 
         <DialogFooter className="gap-2 sm:justify-between">
           <Button
+            className="min-h-10"
             variant="ghost"
             onClick={() => (paso === 0 ? onClose() : setPaso(paso - 1))}
             disabled={enviando}
@@ -547,7 +562,11 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
             {paso === 0 ? "Cancelar" : "Atrás"}
           </Button>
           {paso < 2 ? (
-            <Button onClick={() => setPaso(paso + 1)} disabled={!puedeSeguir}>
+            <Button
+              className="min-h-10"
+              onClick={() => setPaso(paso + 1)}
+              disabled={!puedeSeguir}
+            >
               Siguiente
             </Button>
           ) : (

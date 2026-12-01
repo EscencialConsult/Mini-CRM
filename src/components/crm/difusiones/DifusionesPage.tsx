@@ -253,7 +253,7 @@ const PasosIniciales = () => (
   </div>
 );
 
-/** Difusiones por WhatsApp: historial y alta de una nueva (solo administradores). */
+/** Difusiones por WhatsApp: historial y alta de una nueva (administradores y a quien se las cedan). */
 export const DifusionesPage = () => {
   const [nueva, setNueva] = useState(false);
   useSeguimientoAutomatico();
@@ -270,7 +270,7 @@ export const DifusionesPage = () => {
         sort={{ field: "creada_en", order: "DESC" }}
         encabezado={total === 0 ? <PasosIniciales /> : undefined}
         acciones={
-          <Button onClick={() => setNueva(true)}>
+          <Button className="min-h-10" onClick={() => setNueva(true)}>
             <Plus />
             Nueva difusión
           </Button>

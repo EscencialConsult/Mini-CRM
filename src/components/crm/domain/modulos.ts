@@ -14,6 +14,7 @@ export type Modulo =
   | "pedidos"
   | "actividades"
   | "productos"
+  | "stock"
   | "ventas"
   | "landings"
   | "etiquetas"
@@ -75,6 +76,13 @@ export const MODULOS: readonly DefinicionModulo[] = [
     ruta: "/productos",
   },
   {
+    id: "stock",
+    nombre: "Stock",
+    descripcion:
+      "Cuántas unidades hay de cada producto: se descuenta solo al vender, se anotan las compras y avisa cuándo reponer. Requiere Productos.",
+    ruta: "/stock",
+  },
+  {
     id: "ventas",
     nombre: "Ventas",
     descripcion: "Ventas ganadas, reportes y ranking de vendedores.",
@@ -114,7 +122,7 @@ export const MODULOS: readonly DefinicionModulo[] = [
     id: "difusiones",
     nombre: "Difusiones",
     descripcion:
-      "Enviar un mensaje de WhatsApp a muchos clientes a la vez, con plantillas aprobadas. Solo para administradores; necesita un número de WhatsApp conectado. Requiere Clientes.",
+      "Enviar un mensaje de WhatsApp a muchos clientes a la vez, con plantillas aprobadas. Los administradores lo tienen; a un vendedor se lo das vos. Necesita un número de WhatsApp conectado. Requiere Clientes.",
     ruta: "/difusiones",
   },
 ];
@@ -134,6 +142,7 @@ export const REQUIERE_MODULO: Partial<Record<Modulo, Modulo>> = {
   asistente_altas: "asistente",
   importacion: "clientes",
   difusiones: "clientes",
+  stock: "productos",
 };
 
 /** Módulos que no van marcados al crear una cuenta (son un extra del plan). */
@@ -141,13 +150,6 @@ export const MODULOS_OPCIONALES: readonly Modulo[] = [
   "asistente",
   "asistente_altas",
 ];
-
-/**
- * Módulos que solo usa un administrador: no se le pueden dar a un vendedor (la
- * base y las funciones lo rechazan). El administrador los tiene si la cuenta los
- * contrató: no se le ceden uno por uno.
- */
-export const MODULOS_SOLO_ADMINISTRADOR: readonly Modulo[] = ["difusiones"];
 
 export const nombreModulo = (id: string): string =>
   MODULOS.find((modulo) => modulo.id === id)?.nombre ?? id;
@@ -179,9 +181,6 @@ export const tieneModulo = (
   !!perfil &&
   (perfil.cuenta === undefined ||
     (cuentaVigente(perfil.cuenta) && perfil.cuenta.modulos.includes(modulo))) &&
-  // Lo que es solo del administrador no lo usa un vendedor, aunque su lista (vieja) lo traiga
-  (perfil.rol === "administrador" ||
-    !MODULOS_SOLO_ADMINISTRADOR.includes(modulo)) &&
   (perfil.modulos.includes(modulo) ||
     (perfil.rol === "administrador" && !MODULOS_OPCIONALES.includes(modulo)));
 

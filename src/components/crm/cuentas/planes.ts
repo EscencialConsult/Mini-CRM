@@ -1,4 +1,4 @@
-import type { Modulo } from "../domain/modulos";
+import { REQUIERE_MODULO, type Modulo } from "../domain/modulos";
 
 export interface PlanComercial {
   id: string;
@@ -63,8 +63,29 @@ export const PLANES: readonly PlanComercial[] = [
 ];
 
 /**
+ * Módulos que se contratan aparte de cualquier plan (el asistente con altas, el stock y las
+ * difusiones): la cuenta sigue siendo del plan aunque los tenga.
+ */
+export const COMPLEMENTOS: readonly Modulo[] = [
+  "asistente_altas",
+  "stock",
+  "difusiones",
+];
+
+/** Los complementos que se conservan al cambiar de plan: solo los que el plan nuevo permite (requisitos). */
+export const complementosPara = (
+  modulos: readonly Modulo[] | undefined,
+  plan: PlanComercial,
+): Modulo[] =>
+  COMPLEMENTOS.filter((c) => {
+    if (!modulos?.includes(c)) return false;
+    const requiere = REQUIERE_MODULO[c];
+    return !requiere || plan.modulos.includes(requiere);
+  });
+
+/**
  * El plan que describen estos módulos y este máximo, si coincide con uno: los
- * módulos de un plan, más (a lo sumo) «Asistente: altas», que se contrata aparte.
+ * módulos de un plan, más (a lo sumo) los complementos, que se contratan aparte.
  */
 export const planDe = (
   modulos: readonly Modulo[] | undefined,
@@ -76,6 +97,6 @@ export const planDe = (
       plan.modulos.every((modulo) => modulos?.includes(modulo)) &&
       (modulos ?? []).every(
         (modulo) =>
-          plan.modulos.includes(modulo) || modulo === "asistente_altas",
+          plan.modulos.includes(modulo) || COMPLEMENTOS.includes(modulo),
       ),
   );

@@ -92,6 +92,14 @@ export const IconoDifusiones = crear(
   </>,
 );
 
+export const IconoStock = crear(
+  <>
+    <path d="M12 3.5 4 7.6v8.8l8 4.1 8-4.1V7.6L12 3.5Z" />
+    <path d="m4 7.6 8 4.1 8-4.1" />
+    <path d="M12 11.7v8.8" />
+  </>,
+);
+
 export const IconoCuentas = crear(
   <>
     <path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h7A1.5 1.5 0 0 1 15 5.5V20" />

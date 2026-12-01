@@ -1,4 +1,5 @@
-import { useGetList, useNotify } from "ra-core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNotify } from "ra-core";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import {
 import { plural } from "../domain/format";
 import { useEtiquetas } from "../etiquetas/useEtiquetas";
 import { useCrmDataProvider } from "../providers/dataProvider";
+import { traerTodo } from "../shared/traerTodo";
 import { ETIQUETA_ACEPTA, etiquetasConConsentimiento } from "./logica";
 import { MAXIMO_POR_ENVIO } from "./useDifusiones";
 
@@ -73,29 +75,32 @@ export const SumarConsentimiento = ({
 }) => {
   const notify = useNotify();
   const dataProvider = useCrmDataProvider();
+  const queryClient = useQueryClient();
   const [abierto, setAbierto] = useState(false);
   const [grupo, setGrupo] = useState(TODAS);
   const [confirmado, setConfirmado] = useState(false);
   const [marcando, setMarcando] = useState(false);
 
-  const candidatos = useGetList<{
-    id: number;
-    nombre_completo: string;
-    etiquetas: number[];
-    telefono: string | null;
-  }>(
-    "clientes",
-    {
-      pagination: { page: 1, perPage: MAXIMO_POR_ENVIO + 1 },
-      sort: { field: "nombre_completo", order: "ASC" },
-      filter:
-        grupo === TODAS
-          ? { estado: "activo" }
-          : { estado: "activo", etiquetas: Number(grupo) },
-      meta: { columns: ["id", "nombre_completo", "etiquetas", "telefono"] },
-    },
-    { enabled: abierto },
-  );
+  // Todos los clientes del grupo (por páginas): con más de 500, los primeros ya marcados no esconden al resto.
+  // Solo se piden las columnas que hacen falta para decidir a quién marcar.
+  const candidatos = useQuery({
+    queryKey: ["clientes", "para-consentimiento", grupo],
+    enabled: abierto,
+    staleTime: 0,
+    queryFn: () =>
+      traerTodo<{
+        id: number;
+        etiquetas: number[];
+        telefono: string | null;
+      }>(dataProvider, "clientes", {
+        sort: { field: "id", order: "ASC" },
+        filter:
+          grupo === TODAS
+            ? { estado: "activo" }
+            : { estado: "activo", etiquetas: Number(grupo) },
+        meta: { columns: ["id", "etiquetas", "telefono"] },
+      }),
+  });
 
   const pendientes = useMemo(
     () =>
@@ -131,6 +136,8 @@ export const SumarConsentimiento = ({
         { type: "success" },
       );
       await candidatos.refetch();
+      // Las etiquetas de estos clientes cambiaron: las demás pantallas tienen que leerlas de nuevo
+      await queryClient.invalidateQueries({ queryKey: ["clientes"] });
       alTerminar();
     } catch (causa) {
       notify(

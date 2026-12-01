@@ -13,6 +13,7 @@ const CLAVES_DERIVADAS = [
   "productos",
   "canales",
   "ventas",
+  "stock",
   "panel",
   "recordatorios",
 ] as const;
