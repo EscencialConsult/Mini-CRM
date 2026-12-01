@@ -178,6 +178,27 @@ const casos = [
     },
   ],
   [
+    "textoMotivoCorte traduce los motivos conocidos",
+    () => {
+      assert.equal(L.textoMotivoCorte("manual"), "La detuviste vos");
+      assert.match(L.textoMotivoCorte("meta_payment_eligibility"), /pago/);
+      assert.match(L.textoMotivoCorte("meta_spam_restriction"), /spam/);
+      assert.equal(L.textoMotivoCorte("algo_raro"), "Se cortó el envío");
+      assert.equal(L.textoMotivoCorte(null), "");
+    },
+  ],
+  [
+    "limpiarError saca el prefijo técnico",
+    () => {
+      assert.equal(
+        L.limpiarError("kapso_422: Kapso rechazó los datos"),
+        "Kapso rechazó los datos",
+      );
+      assert.equal(L.limpiarError("Sin prefijo"), "Sin prefijo");
+      assert.equal(L.limpiarError(null), "");
+    },
+  ],
+  [
     "nombrePorDefecto",
     () => {
       assert.equal(

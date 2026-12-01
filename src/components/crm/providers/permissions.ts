@@ -24,6 +24,7 @@ const MODULO_DE_RECURSO: Record<string, Modulo> = {
   landings: "landings",
   etiquetas: "etiquetas",
   auditoria: "auditoria",
+  difusiones: "difusiones",
 };
 
 /**
@@ -47,6 +48,8 @@ const ACCIONES: Record<
     // Sin módulo: el catálogo de canales es solo del administrador
     canales: TODAS,
     ventas: ["list"],
+    // El historial se mira; el envío pasa por la función `kapso-difusion`
+    difusiones: ["list", "show"],
   },
   vendedor: {
     // Borrado definitivo solo del administrador; el vendedor inactiva

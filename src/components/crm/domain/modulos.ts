@@ -19,7 +19,8 @@ export type Modulo =
   | "etiquetas"
   | "auditoria"
   | "asistente"
-  | "asistente_altas";
+  | "asistente_altas"
+  | "difusiones";
 
 export interface DefinicionModulo {
   id: Modulo;
@@ -109,6 +110,13 @@ export const MODULOS: readonly DefinicionModulo[] = [
     descripcion:
       "Además de consultar, el asistente propone cargar prospectos y los registra al confirmar. Requiere Asistente.",
   },
+  {
+    id: "difusiones",
+    nombre: "Difusiones",
+    descripcion:
+      "Enviar un mensaje de WhatsApp a muchos clientes a la vez, con plantillas aprobadas. Solo para administradores; necesita un número de WhatsApp conectado. Requiere Clientes.",
+    ruta: "/difusiones",
+  },
 ];
 
 export const MODULOS_POR_DEFECTO: Modulo[] = [
@@ -125,6 +133,7 @@ export const MODULOS_POR_DEFECTO: Modulo[] = [
 export const REQUIERE_MODULO: Partial<Record<Modulo, Modulo>> = {
   asistente_altas: "asistente",
   importacion: "clientes",
+  difusiones: "clientes",
 };
 
 /** Módulos que no van marcados al crear una cuenta (son un extra del plan). */
@@ -132,6 +141,13 @@ export const MODULOS_OPCIONALES: readonly Modulo[] = [
   "asistente",
   "asistente_altas",
 ];
+
+/**
+ * Módulos que solo usa un administrador: no se le pueden dar a un vendedor (la
+ * base y las funciones lo rechazan). El administrador los tiene si la cuenta los
+ * contrató: no se le ceden uno por uno.
+ */
+export const MODULOS_SOLO_ADMINISTRADOR: readonly Modulo[] = ["difusiones"];
 
 export const nombreModulo = (id: string): string =>
   MODULOS.find((modulo) => modulo.id === id)?.nombre ?? id;
@@ -163,6 +179,9 @@ export const tieneModulo = (
   !!perfil &&
   (perfil.cuenta === undefined ||
     (cuentaVigente(perfil.cuenta) && perfil.cuenta.modulos.includes(modulo))) &&
+  // Lo que es solo del administrador no lo usa un vendedor, aunque su lista (vieja) lo traiga
+  (perfil.rol === "administrador" ||
+    !MODULOS_SOLO_ADMINISTRADOR.includes(modulo)) &&
   (perfil.modulos.includes(modulo) ||
     (perfil.rol === "administrador" && !MODULOS_OPCIONALES.includes(modulo)));
 

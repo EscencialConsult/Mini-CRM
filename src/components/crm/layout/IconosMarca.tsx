@@ -84,6 +84,14 @@ export const IconoLandings = crear(
   </>,
 );
 
+export const IconoDifusiones = crear(
+  <>
+    <path d="M4 10.2v3.6a1 1 0 0 0 1 1h2.6l7.4 4.4V4.8L7.6 9.2H5a1 1 0 0 0-1 1Z" />
+    <path d="M18.2 9.3a3.6 3.6 0 0 1 0 5.4" />
+    <path d="M7.8 14.8 9 19.5h2.2l-.9-3.2" />
+  </>,
+);
+
 export const IconoCuentas = crear(
   <>
     <path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h7A1.5 1.5 0 0 1 15 5.5V20" />

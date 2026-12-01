@@ -43,6 +43,11 @@ const PedidosPage = lazy(() =>
     default: modulo.PedidosPage,
   })),
 );
+const DifusionesPage = lazy(() =>
+  import("../difusiones/DifusionesPage").then((modulo) => ({
+    default: modulo.DifusionesPage,
+  })),
+);
 const VentasPage = lazy(() =>
   import("../ventas/VentasPage").then((modulo) => ({
     default: modulo.VentasPage,
@@ -97,6 +102,7 @@ const Etiquetas = conAcceso("etiquetas", EtiquetasPage);
 const Productos = conAcceso("productos", ProductosPage);
 const Canales = conAcceso("canales", CanalesPage);
 const Ventas = conAcceso("ventas", VentasPage);
+const Difusiones = conAcceso("difusiones", DifusionesPage);
 const Auditoria = conAcceso("auditoria", AuditoriaPage);
 
 const dataProvider = getDataProvider();
@@ -172,6 +178,7 @@ export const CRM = () => (
     />
     <Resource name="canales" list={Canales} create={Canales} edit={Canales} />
     <Resource name="ventas" list={Ventas} />
+    <Resource name="difusiones" list={Difusiones} />
     <Resource name="auditoria" list={Auditoria} show={Auditoria} />
   </Admin>
 );

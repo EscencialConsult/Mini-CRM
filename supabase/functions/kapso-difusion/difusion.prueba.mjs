@@ -2,7 +2,7 @@
 //   node supabase/functions/kapso-difusion/difusion.prueba.mjs
 import assert from "node:assert/strict";
 import {
-  armarMensaje, consumoDiario, contarConConsentimiento, estadoLocal, leerParametros, muestrasDeMensajes,
+  armarMensaje, consumoDiario, esResultadoIncierto, contarConConsentimiento, estadoLocal, leerParametros, muestrasDeMensajes,
   normalizarNombre, ordenarPlantillas, resumirPlantilla, seleccionarDestinatarios, telefonoParaKapso,
   validarParametrosDePlantilla, variablesDeTexto,
 } from "./difusion.ts";
@@ -133,7 +133,15 @@ assert.equal(armarMensaje("Hola {{nombre}}, {{ descuento }} en {{nombre}}", dest
 assert.equal(armarMensaje("Hola {{otra}}", dest[0]), "Hola {{otra}}");
 const muestras = muestrasDeMensajes("Hola {{nombre}}", dest);
 assert.equal(muestras.length, 3);
-assert.deepEqual(muestras[1], { cliente_id: 2, telefono: "+549115555002", mensaje: "Hola Ana2" });
+assert.deepEqual(muestras[1], { cliente_id: 2, mensaje: "Hola Ana2" });
+assert.ok(muestras.every((m) => !("telefono" in m)), "las muestras no llevan teléfono");
+
+// Un fallo de Kapso que no deja saber si el pedido se hizo (red cortada o 5xx) vs uno que sí se sabe
+assert.equal(esResultadoIncierto("kapso_network"), true);
+for (const c of ["kapso_500", "kapso_502", "kapso_503", "kapso_504"]) assert.equal(esResultadoIncierto(c), true, c);
+for (const c of ["kapso_401", "kapso_404", "kapso_422", "kapso_429", "none_added", "invalid_params", undefined]) {
+  assert.equal(esResultadoIncierto(c), false, String(c));
+}
 
 // Consentimiento entre los pedidos
 assert.equal(contarConConsentimiento([c(1), c(2, { etiquetas: [] }), c(3, { etiquetas: [ACEPTA, BAJA] })], ACEPTA), 2);

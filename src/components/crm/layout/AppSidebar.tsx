@@ -41,6 +41,7 @@ import {
   IconoCuentas,
   IconoEtiquetas,
   IconoInicio,
+  IconoDifusiones,
   IconoLandings,
   IconoOportunidades,
   IconoPedidos,
@@ -153,6 +154,13 @@ export const AppSidebar = () => {
         etiqueta: "Landings",
         Icono: IconoLandings,
         activo: estaEn("/landings"),
+      },
+      {
+        modulo: "difusiones",
+        to: "/difusiones",
+        etiqueta: "Difusiones",
+        Icono: IconoDifusiones,
+        activo: estaEn("/difusiones"),
       },
     ] satisfies ItemNavegacion[]
   ).filter(visible);

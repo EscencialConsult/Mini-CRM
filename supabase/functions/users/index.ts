@@ -21,7 +21,8 @@ type Modulo =
   | "etiquetas"
   | "auditoria"
   | "asistente"
-  | "asistente_altas";
+  | "asistente_altas"
+  | "difusiones";
 
 interface PerfilUsuario {
   id: string;
@@ -72,6 +73,7 @@ const MODULOS: readonly Modulo[] = [
   "auditoria",
   "asistente",
   "asistente_altas",
+  "difusiones",
 ];
 const MODULOS_POR_DEFECTO: readonly Modulo[] = ["panel", "clientes", "oportunidades", "actividades"];
 const COLUMNAS_PERFIL = "id, cuenta_id, plataforma, nombre, apellido, email, rol, activo, modulos, sistema";
@@ -121,6 +123,7 @@ const leerModulos = (valor: unknown): Modulo[] => {
   const requiere: [Modulo, Modulo, string][] = [
     ["asistente_altas", "asistente", "Asistente: altas requiere el módulo Asistente"],
     ["importacion", "clientes", "Carga masiva requiere el módulo Clientes"],
+    ["difusiones", "clientes", "Difusiones requiere el módulo Clientes"],
   ];
   for (const [complemento, principal, mensaje] of requiere) {
     if (valor.includes(complemento) && !valor.includes(principal)) {
@@ -254,7 +257,7 @@ const crearUsuario = async (actor: Actor, body: Record<string, unknown>) => {
   const nombre = texto(body.nombre);
   const apellido = texto(body.apellido);
   const rol = body.rol ?? "vendedor";
-  const modulos = body.modulos === undefined ? [...MODULOS_POR_DEFECTO] : leerModulos(body.modulos);
+  const modulosPedidos = body.modulos === undefined ? [...MODULOS_POR_DEFECTO] : leerModulos(body.modulos);
 
   if (!EMAIL_REGEX.test(email)) throw new HttpError(400, "Email inválido", "invalid_email");
   if (password.length < MIN_CLAVE) {
@@ -262,6 +265,10 @@ const crearUsuario = async (actor: Actor, body: Record<string, unknown>) => {
   }
   if (!nombre || !apellido) throw new HttpError(400, "Nombre y apellido son obligatorios", "invalid_name");
   if (!esRol(rol)) throw new HttpError(400, "Rol inválido", "invalid_role");
+  // Las difusiones son solo de administradores (que ya las tienen por ser de la cuenta): a un vendedor
+  // nunca se le dan, y si el formulario las trae es una lista vieja de antes de cambiar el rol
+  const modulos =
+    rol === "administrador" ? modulosPedidos : modulosPedidos.filter((modulo) => modulo !== "difusiones");
   exigirEnPlan(modulos, actor.cuenta);
   await exigirCupo(actor.cuenta);
 
@@ -341,10 +348,20 @@ const actualizarUsuario = async (actor: Actor, body: Record<string, unknown>) =>
     if (body.activo) await exigirCupo(actor.cuenta);
     cambios.activo = body.activo;
   }
+  // Las difusiones son solo de administradores: a un vendedor nunca se le dan. Si la lista que llega las trae
+  // es una lista vieja (el formulario no las ofrece a un vendedor): se sacan en silencio, ANTES de comprobar el plan
+  const rolFinal = cambios.rol ?? actual.rol;
   if (body.modulos !== undefined) {
-    const modulos = leerModulos(body.modulos);
+    const pedidos = leerModulos(body.modulos);
+    const modulos =
+      rolFinal === "administrador" ? pedidos : pedidos.filter((modulo: Modulo) => modulo !== "difusiones");
     exigirEnPlan(modulos, actor.cuenta);
     if (!mismosModulos(modulos, actual.modulos)) cambios.modulos = modulos;
+  }
+  // Quien pasa a vendedor pierde las difusiones aunque el pedido no toque sus módulos
+  if (rolFinal !== "administrador") {
+    const vigentes = cambios.modulos ?? actual.modulos;
+    if (vigentes.includes("difusiones")) cambios.modulos = vigentes.filter((modulo: Modulo) => modulo !== "difusiones");
   }
 
   const password = typeof body.password === "string" ? body.password : "";

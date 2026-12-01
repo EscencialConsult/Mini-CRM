@@ -134,8 +134,15 @@ export const usePlantillas = (habilitado: boolean) => {
   });
 };
 
-/** Clientes activos con la etiqueta de consentimiento (los únicos a quienes se puede escribir). */
-export const useClientesConConsentimiento = (idAcepta: number | null) =>
+/**
+ * Clientes activos con la etiqueta de consentimiento (los únicos a quienes se puede escribir),
+ * y con otra etiqueta si se acota el grupo. El filtro lo aplica el servidor: así el total es
+ * el real aunque haya más de los que se traen (se piden uno más que el tope para detectarlo).
+ */
+export const useClientesConConsentimiento = (
+  idAcepta: number | null,
+  idExtra: number | null,
+) =>
   useGetList<{
     id: number;
     nombre_completo: string;
@@ -145,7 +152,10 @@ export const useClientesConConsentimiento = (idAcepta: number | null) =>
     {
       pagination: { page: 1, perPage: MAXIMO_POR_ENVIO + 1 },
       sort: { field: "nombre_completo", order: "ASC" },
-      filter: { etiquetas: idAcepta, estado: "activo" },
+      filter: {
+        estado: "activo",
+        "etiquetas@cs": `{${[idAcepta, idExtra].filter((id) => id !== null).join(",")}}`,
+      },
       meta: { columns: ["id", "nombre_completo", "etiquetas"] },
     },
     { enabled: idAcepta !== null },

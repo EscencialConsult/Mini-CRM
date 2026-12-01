@@ -1,4 +1,4 @@
-import { MessageCircle, Plus, Upload } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { useGetList } from "ra-core";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -6,7 +6,6 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-import { DifusionDialog } from "../difusiones/DifusionDialog";
 import { ImportarClientesDialog } from "./importacion/ImportarClientesDialog";
 import { ESTADOS_CLIENTE, TIPOS_CLIENTE, nombreDe } from "../domain/options";
 import {
@@ -20,11 +19,7 @@ import { useCanales } from "../canales/useCanales";
 import type { Cliente, Landing } from "../domain/types";
 import { EtiquetasCliente } from "../etiquetas/EtiquetaChip";
 import { useEtiquetas } from "../etiquetas/useEtiquetas";
-import {
-  useCrmIdentity,
-  useEsAdministrador,
-  useModulos,
-} from "../providers/authProvider";
+import { useCrmIdentity, useModulos } from "../providers/authProvider";
 import { EstadoClienteBadge } from "../shared/badges";
 import { CrmList, type ColumnaLista } from "../shared/CrmList";
 import { FilterSelect } from "../shared/ListControls";
@@ -170,8 +165,6 @@ const useOpcionesLanding = () => {
 
 export const ClienteList = () => {
   const [importando, setImportando] = useState(false);
-  const [difundiendo, setDifundiendo] = useState(false);
-  const esAdministrador = useEsAdministrador();
   const { identity } = useCrmIdentity();
   const { tiene } = useModulos();
   const { opcionesTodas } = useUsuarios();
@@ -249,12 +242,6 @@ export const ClienteList = () => {
               Cargar desde archivo
             </Button>
           )}
-          {esAdministrador && (
-            <Button variant="outline" onClick={() => setDifundiendo(true)}>
-              <MessageCircle />
-              Difusión por WhatsApp
-            </Button>
-          )}
           <Button asChild>
             <Link to="/clientes/create">
               <Plus />
@@ -263,9 +250,6 @@ export const ClienteList = () => {
           </Button>
           {importando && tiene("importacion") && (
             <ImportarClientesDialog onClose={() => setImportando(false)} />
-          )}
-          {difundiendo && esAdministrador && (
-            <DifusionDialog onClose={() => setDifundiendo(false)} />
           )}
         </>
       }

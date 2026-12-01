@@ -12,7 +12,7 @@ export const ETIQUETA_BAJA = "No enviar WhatsApp";
 export const normalizarNombre = (valor: string): string =>
   valor
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/\p{M}/gu, "")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
@@ -29,7 +29,7 @@ export type MotivoExclusion =
 
 export const MOTIVOS: Record<MotivoExclusion, string> = {
   no_encontrado: "no se encontró el cliente",
-  inactivo: "está dado de baja en el CRM",
+  inactivo: "está inactivo en el CRM",
   sin_consentimiento: "no tiene la etiqueta «Acepta WhatsApp»",
   pidio_baja: "pidió no recibir más mensajes",
   sin_telefono: "no tiene teléfono",
@@ -185,3 +185,20 @@ export const etiquetasConConsentimiento = (
   if (lista.includes(idAcepta)) return null;
   return [...lista, idAcepta];
 };
+
+/** Por qué Meta o Kapso cortaron una difusión, en español. */
+export const textoMotivoCorte = (motivo: string | null | undefined): string => {
+  const m = (motivo ?? "").trim();
+  if (!m) return "";
+  const conocidos: Record<string, string> = {
+    manual: "La detuviste vos",
+    meta_payment_eligibility:
+      "Meta frenó el envío: hay un problema de pago de la cuenta de WhatsApp",
+    meta_spam_restriction: "Meta restringió el número por reportes de spam",
+  };
+  return conocidos[m] ?? "Se cortó el envío";
+};
+
+/** Saca el código técnico del principio de un error guardado como «kapso_422: mensaje». */
+export const limpiarError = (error: string | null | undefined): string =>
+  (error ?? "").replace(/^[a-z][\w-]*:\s+/i, "").trim();

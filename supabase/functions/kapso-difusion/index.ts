@@ -30,6 +30,7 @@ import {
   consumoDiario,
   contarConConsentimiento,
   contarMotivos,
+  esResultadoIncierto,
   estadoLocal,
   ETIQUETA_ACEPTA,
   ETIQUETA_BAJA,
@@ -84,10 +85,9 @@ const entero = (valor: unknown, porDefecto: number) => {
 interface Actor {
   id: string;
   cuenta_id: number;
-  modulos: string[];
 }
 
-/** JWT del llamador → administrador activo de una cuenta activa, con el módulo de clientes. */
+/** JWT del llamador → administrador activo de una cuenta activa que tiene el módulo «difusiones». */
 const exigirAdministrador = async (req: Request): Promise<Actor> => {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) throw new HttpError(401, "Falta la sesión", "no_session");
@@ -96,9 +96,9 @@ const exigirAdministrador = async (req: Request): Promise<Actor> => {
 
   const { data: perfil } = await admin
     .from("usuarios")
-    .select("id, cuenta_id, rol, activo, modulos")
+    .select("id, cuenta_id, rol, activo")
     .eq("id", auth.user.id)
-    .maybeSingle<{ id: string; cuenta_id: number; rol: string; activo: boolean; modulos: string[] }>();
+    .maybeSingle<{ id: string; cuenta_id: number; rol: string; activo: boolean }>();
   if (!perfil || !perfil.activo || perfil.rol !== "administrador") {
     throw new HttpError(403, "Solo un administrador puede hacer difusiones", "not_allowed");
   }
@@ -113,11 +113,13 @@ const exigirAdministrador = async (req: Request): Promise<Actor> => {
   if (cuenta.prueba_hasta && Date.parse(cuenta.prueba_hasta) <= Date.now()) {
     throw new HttpError(403, "La prueba gratis de la cuenta terminó", "trial_ended");
   }
-  // Se necesita el módulo en la cuenta y en el usuario (la clave de servicio no pasa por tiene_modulo())
-  if (!cuenta.modulos.includes("clientes") || !perfil.modulos.includes("clientes")) {
-    throw new HttpError(403, "Falta el módulo Clientes", "module_missing");
+  // El módulo lo activa la plataforma por cuenta. Un administrador tiene todos los módulos de su cuenta
+  // (como tiene_modulo()), así que no se mira `usuarios.modulos`: esta función usa la clave de servicio
+  // y no pasa por esa función de la base.
+  if (!cuenta.modulos.includes("difusiones")) {
+    throw new HttpError(403, "Las difusiones no están activadas en tu cuenta", "module_missing");
   }
-  return { id: perfil.id, cuenta_id: perfil.cuenta_id, modulos: perfil.modulos };
+  return { id: perfil.id, cuenta_id: perfil.cuenta_id };
 };
 
 // ---- Kapso ------------------------------------------------------------------------------------
@@ -131,12 +133,20 @@ const kapso = async (metodo: string, ruta: string, cuerpo?: unknown, api: "platf
       ? (Deno.env.get("KAPSO_PLATFORM_URL") ?? "https://api.kapso.ai/platform/v1")
       : (Deno.env.get("KAPSO_API_URL") ?? "https://api.kapso.ai/meta/whatsapp/v24.0")
   ).replace(/\/+$/, "");
-  const r = await fetch(`${base}${ruta}`, {
-    method: metodo,
-    headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
-    body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
-  });
-  const bruto = await r.text();
+  // Si la red se corta no se sabe si Kapso llegó a recibir el pedido: lo distingue el código `kapso_network`
+  let bruto = "";
+  let r: Response;
+  try {
+    r = await fetch(`${base}${ruta}`, {
+      method: metodo,
+      headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+    });
+    bruto = await r.text();
+  } catch {
+    console.error("kapso-difusion.kapso_red", { metodo, api });
+    throw new HttpError(502, "No se pudo conectar con Kapso", "kapso_network");
+  }
   let json: Record<string, unknown> = {};
   try {
     json = bruto ? JSON.parse(bruto) : {};
@@ -344,6 +354,16 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
   // 1) Broadcast en borrador (todavía no se manda nada)
   const creada = await kapso("POST", "/whatsapp/broadcasts", {
     whatsapp_broadcast: { name: nombre, phone_number_id: numero.kapso_numero_id, whatsapp_template_id: plantilla.id },
+  }).catch((e: unknown) => {
+    // Un borrador sin enviar no manda nada por sí solo: si no figura en el historial, se puede reintentar
+    if (e instanceof HttpError && esResultadoIncierto(e.code)) {
+      throw new HttpError(
+        502,
+        "No se pudo confirmar si Kapso creó la difusión. Revisá el historial de difusiones: si no figura, podés reintentar",
+        "result_unknown",
+      );
+    }
+    throw e;
   });
   const broadcastId = (creada.data as { id?: string } | undefined)?.id;
   if (!broadcastId) throw new HttpError(502, "Kapso no devolvió el id de la difusión", "kapso_no_id");
@@ -411,7 +431,20 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
     if (errorDest) console.error("kapso-difusion.destinatarios_no_registrados", { id: fila.id, codigo: errorDest.code });
 
     // 4) Recién ahora se dispara
-    await kapso("POST", `/whatsapp/broadcasts/${broadcastId}/send`);
+    try {
+      await kapso("POST", `/whatsapp/broadcasts/${broadcastId}/send`);
+    } catch (e) {
+      if (e instanceof HttpError && esResultadoIncierto(e.code)) {
+        // Kapso pudo haber empezado a enviar: queda «enviando» (el seguimiento consulta el estado real) y no se reintenta solo
+        await marcar({ estado: "enviando", iniciada_en: new Date().toISOString(), error: "No se pudo confirmar el inicio del envío" });
+        throw new HttpError(
+          502,
+          "No se pudo confirmar si el envío empezó. Revisá el historial de difusiones antes de reintentar: puede que los mensajes ya estén saliendo",
+          "result_unknown",
+        );
+      }
+      throw e;
+    }
     await marcar({ estado: "enviando", iniciada_en: new Date().toISOString() });
 
     return {
@@ -424,7 +457,7 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
     };
   } catch (e) {
     // Quedó en borrador en Kapso (o a medias): no se reintenta solo, para no duplicar mensajes
-    if (!(e instanceof HttpError && e.code === "none_added")) {
+    if (!(e instanceof HttpError && (e.code === "none_added" || e.code === "result_unknown"))) {
       await marcar({ estado: "fallida", error: e instanceof HttpError ? `${e.code}: ${e.message}`.slice(0, 500) : "error inesperado" });
     }
     throw e;
@@ -454,6 +487,8 @@ const estado = async (actor: Actor, body: Record<string, unknown>) => {
     .from("difusiones")
     .update({
       ...(local ? { estado: local } : {}),
+      // Si el estado real ya se conoce y no es un fallo, se limpia la nota «no se pudo confirmar el inicio»
+      ...(local && local !== "fallida" ? { error: null } : {}),
       metricas,
       ...(terminal ? { terminada_en: new Date().toISOString() } : {}),
     })

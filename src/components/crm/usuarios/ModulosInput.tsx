@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   MODULOS,
   MODULOS_OPCIONALES,
+  MODULOS_SOLO_ADMINISTRADOR,
   REQUIERE_MODULO,
   type Modulo,
 } from "../domain/modulos";
@@ -35,7 +36,9 @@ export const ModulosInput = ({ disponibles, plan }: ModulosInputProps) => {
   const ofrecidos = MODULOS.filter(
     (modulo) =>
       (!disponibles || disponibles.includes(modulo.id)) &&
-      (!esAdministrador || MODULOS_OPCIONALES.includes(modulo.id)),
+      (!esAdministrador || MODULOS_OPCIONALES.includes(modulo.id)) &&
+      // Lo que es solo del administrador no se ofrece a un vendedor (sí en el plan de la cuenta)
+      (plan || !MODULOS_SOLO_ADMINISTRADOR.includes(modulo.id)),
   );
 
   // Siempre en el orden del menú, sin repetidos. Un complemento (Asistente:

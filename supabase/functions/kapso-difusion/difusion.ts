@@ -360,10 +360,17 @@ export const armarMensaje = (cuerpo: string, destinatario: Destinatario) => {
 /** Hasta 3 mensajes ya armados para que la persona vea cómo va a quedar. */
 export const muestrasDeMensajes = (cuerpo: string, destinatarios: readonly Destinatario[], maximo = 3) =>
   destinatarios.slice(0, maximo).map((d) => ({
+    // Sin el teléfono: la pantalla no lo usa y es un dato personal de más
     cliente_id: d.cliente_id,
-    telefono: d.phone_number,
     mensaje: armarMensaje(cuerpo, d),
   }));
+
+/**
+ * ¿El error de una llamada que CAMBIA algo en Kapso deja sin saber si se hizo? Cuando la red se corta o Kapso
+ * responde 5xx, el pedido puede haberse procesado igual: reintentar a ciegas podría duplicar la difusión.
+ */
+export const esResultadoIncierto = (codigo: string | undefined) =>
+  codigo === "kapso_network" || (codigo !== undefined && /^kapso_5\d\d$/.test(codigo));
 
 /** Cuántos de los clientes pedidos (que existen en la cuenta) tienen la etiqueta de consentimiento. */
 export const contarConConsentimiento = (clientes: readonly ClienteDifusion[], etiquetaAcepta: number) =>

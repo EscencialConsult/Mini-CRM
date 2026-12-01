@@ -27,7 +27,8 @@ type Modulo =
   | "etiquetas"
   | "auditoria"
   | "asistente"
-  | "asistente_altas";
+  | "asistente_altas"
+  | "difusiones";
 
 interface Plataforma {
   id: string;
@@ -76,6 +77,7 @@ const MODULOS: readonly Modulo[] = [
   "auditoria",
   "asistente",
   "asistente_altas",
+  "difusiones",
 ];
 // Todas las columnas: así `prueba_hasta` viene apenas existe y, si la migración todavía no se aplicó,
 // la lista de cuentas sigue funcionando en vez de romperse por una columna que falta.
@@ -122,6 +124,7 @@ const leerModulos = (valor: unknown): Modulo[] => {
   const requiere: [Modulo, Modulo, string][] = [
     ["asistente_altas", "asistente", "Asistente: altas requiere el módulo Asistente"],
     ["importacion", "clientes", "Carga masiva requiere el módulo Clientes"],
+    ["difusiones", "clientes", "Difusiones requiere el módulo Clientes"],
   ];
   for (const [complemento, principal, mensaje] of requiere) {
     if (valor.includes(complemento) && !valor.includes(principal)) {
@@ -427,10 +430,12 @@ const listarCuentas = async () => {
 
 const crearCuenta = async (actor: Plataforma, body: Record<string, unknown>) => {
   const nombre = leerNombre(body.nombre);
-  // Sin indicar módulos, la cuenta nueva lleva todo menos el asistente (es un extra del plan)
+  // Sin indicar módulos, la cuenta nueva lleva todo menos los extras del plan: el asistente y las difusiones
+  // (la plataforma los activa cuenta por cuenta, al crearla o editándola)
+  const EXTRAS_DEL_PLAN: readonly Modulo[] = ["asistente", "asistente_altas", "difusiones"];
   const modulos =
     body.modulos === undefined
-      ? MODULOS.filter((modulo) => modulo !== "asistente" && modulo !== "asistente_altas")
+      ? MODULOS.filter((modulo) => !EXTRAS_DEL_PLAN.includes(modulo))
       : leerModulos(body.modulos);
   const maximo = body.max_usuarios === undefined ? null : leerMaximo(body.max_usuarios);
   if (body.prueba !== undefined && typeof body.prueba !== "boolean") {
@@ -565,6 +570,21 @@ const actualizarCuenta = async (actor: Plataforma, body: Record<string, unknown>
   if (body.modulos !== undefined) {
     const modulos = leerModulos(body.modulos);
     if (!mismosModulos(modulos, actual.modulos)) cambios.modulos = modulos;
+    // Sin el módulo la cuenta no puede ver ni detener lo que está enviando: el envío seguiría en Kapso
+    if (actual.modulos.includes("difusiones") && !modulos.includes("difusiones")) {
+      const { count } = await admin
+        .from("difusiones")
+        .select("id", { count: "exact", head: true })
+        .eq("cuenta_id", actual.id)
+        .eq("estado", "enviando");
+      if ((count ?? 0) > 0) {
+        throw new HttpError(
+          409,
+          "La cuenta tiene una difusión enviándose: pedile que la detenga (o esperá a que termine) antes de quitar las difusiones",
+          "broadcast_running",
+        );
+      }
+    }
   }
   if (body.max_usuarios !== undefined) {
     const maximo = leerMaximo(body.max_usuarios);

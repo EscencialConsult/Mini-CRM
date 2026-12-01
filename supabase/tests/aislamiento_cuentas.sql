@@ -597,7 +597,7 @@ declare
     'asistente_consumir', 'clave_cambiada',
     'panel_indicadores', 'panel_ventas_por_mes', 'panel_embudo', 'recordatorios_conteo',
     'reprogramar_actividades', 'cambiar_responsables_actividades', 'landing_estadisticas', 'landings_indicadores',
-    'ventas_reporte', 'armar_lineas', 'normalizar_busqueda'
+    'ventas_reporte', 'armar_lineas', 'normalizar_busqueda', 'clientes_marcar_acepta_whatsapp'
   ];
 begin
   for f in
@@ -1146,6 +1146,9 @@ begin
   insert into auth.users (id, aud, role, email) values (ub, 'authenticated', 'authenticated', 'admin-kapso-b@prueba.invalid');
   insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma)
     values (ub, 'Admin', 'KapsoB', 'admin-kapso-b@prueba.invalid', 'administrador', b, '{}', false);
+  perform set_config('t.kpub', ub::text, true);
+  -- Difusiones es un módulo por cuenta (20261202100000): se activa en Kapso A; Kapso B no lo tiene
+  update public.cuentas set modulos = modulos || array['difusiones']::text[] where id = a;
 
   if has_table_privilege('anon', 'public.difusiones', 'select')
      or has_table_privilege('authenticated', 'public.difusiones', 'insert')
@@ -1216,6 +1219,210 @@ begin
     raise exception 'FALLO: authenticated escribió una difusión';
   exception when insufficient_privilege then null;
   end;
+end $$;
+reset role;
+
+-- ----------------------------------------------------------------------------
+-- 11) Módulo «difusiones» (20261202100000): por cuenta y solo para administradores
+-- ----------------------------------------------------------------------------
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint := current_setting('t.kpa')::bigint;
+  b bigint; uv uuid := gen_random_uuid(); mods text[];
+begin
+  select id into b from public.cuentas where nombre = 'Kapso B';
+
+  -- El techo de la cuenta acepta 'difusiones' (la cuenta A lo tiene por el paso anterior) y no es el valor por defecto
+  if not exists (select 1 from public.cuentas where id = a and modulos @> array['difusiones']::text[])
+     or exists (select 1 from public.cuentas where id = b and modulos @> array['difusiones']::text[]) then
+    raise exception 'FALLO: difusiones no quedó solo en la cuenta que lo tiene';
+  end if;
+  insert into public.cuentas (nombre) values ('Kapso sin difusiones') returning modulos into mods;
+  if mods @> array['difusiones']::text[] then
+    raise exception 'FALLO: una cuenta nueva trae el módulo difusiones por defecto';
+  end if;
+  -- Difusiones requiere Clientes también en la base
+  begin
+    update public.cuentas set modulos = array['panel', 'difusiones'] where id = b;
+    raise exception 'FALLO: una cuenta quedó con difusiones y sin clientes';
+  exception when check_violation then null;
+  end;
+
+  -- Un vendedor no puede recibirlo: ni al crearlo ni después
+  insert into auth.users (id, aud, role, email) values (uv, 'authenticated', 'authenticated', 'vend-kapso-a@prueba.invalid');
+  begin
+    insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma)
+      values (uv, 'Vend', 'KapsoA', 'vend-kapso-a@prueba.invalid', 'vendedor', a, '{clientes,difusiones}', false);
+    raise exception 'FALLO: un vendedor se creó con el módulo difusiones';
+  exception when check_violation then null;
+  end;
+  insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma)
+    values (uv, 'Vend', 'KapsoA', 'vend-kapso-a@prueba.invalid', 'vendedor', a, '{clientes}', false);
+  begin
+    update public.usuarios set modulos = modulos || array['difusiones']::text[] where id = uv;
+    raise exception 'FALLO: a un vendedor se le cedió el módulo difusiones';
+  exception when check_violation then null;
+  end;
+  perform set_config('t.kpv', uv::text, true);
+end $$;
+
+-- Administrador de una cuenta SIN el módulo (Kapso B): no ve nada, aunque la cuenta tenga difusiones
+select set_config('request.jwt.claim.sub', current_setting('t.kpub'), true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.difusiones) <> 0 or (select count(*) from public.difusion_destinatarios) <> 0 then
+    raise exception 'FALLO: un administrador de una cuenta sin el módulo difusiones ve difusiones';
+  end if;
+end $$;
+reset role;
+
+-- Vendedor de una cuenta CON el módulo: tampoco ve nada
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.difusiones) <> 0 or (select count(*) from public.difusion_destinatarios) <> 0 then
+    raise exception 'FALLO: un vendedor ve difusiones';
+  end if;
+end $$;
+reset role;
+
+-- Administrador de una cuenta CON el módulo: ve las suyas (y solo las suyas)
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.difusiones) <> 1 or exists (select 1 from public.difusiones where nombre <> 'Difusión A') then
+    raise exception 'FALLO: un administrador con el módulo difusiones no ve (solo) las suyas';
+  end if;
+end $$;
+reset role;
+
+-- Al activar el módulo en la cuenta B, su administrador ve la suya y no la de A
+select set_config('request.jwt.claim.sub', '', true);
+update public.cuentas set modulos = modulos || array['difusiones']::text[] where nombre = 'Kapso B';
+select set_config('request.jwt.claim.sub', current_setting('t.kpub'), true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.difusiones) <> 1 or exists (select 1 from public.difusiones where nombre <> 'Difusión B') then
+    raise exception 'FALLO: tras activar difusiones en la cuenta B, su administrador no ve (solo) las suyas';
+  end if;
+end $$;
+reset role;
+
+-- ----------------------------------------------------------------------------
+-- 12) «Marcar como que aceptaron» (clientes_marcar_acepta_whatsapp)
+-- ----------------------------------------------------------------------------
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint := current_setting('t.kpa')::bigint; b bigint; c bigint; uc uuid := gen_random_uuid();
+  et_acepta bigint; et_baja bigint;
+  c1 bigint; c1b bigint; c2 bigint; c2b bigint; c3 bigint; c4 bigint; c5 bigint; cb bigint;
+begin
+  select id into b from public.cuentas where nombre = 'Kapso B';
+  select id into c from public.cuentas where nombre = 'Kapso sin difusiones';
+  insert into auth.users (id, aud, role, email) values (uc, 'authenticated', 'authenticated', 'admin-sin-modulo@prueba.invalid');
+  insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma)
+    values (uc, 'Admin', 'SinModulo', 'admin-sin-modulo@prueba.invalid', 'administrador', c, '{}', false);
+
+  select id into et_baja from public.etiquetas where cuenta_id = a and lower(nombre) = 'no enviar whatsapp';
+  if et_baja is null then raise exception 'FALLO: (preparación) falta la etiqueta de baja de la cuenta A'; end if;
+  -- Con otras mayúsculas: se tiene que encontrar igual
+  insert into public.etiquetas (cuenta_id, nombre) values (a, 'ACEPTA whatsapp') returning id into et_acepta;
+
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono) values (a, 'persona', 'M1', '+5491100000001') returning id into c1;
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono) values (a, 'persona', 'M1b', '1100000002') returning id into c1b;
+  insert into public.clientes (cuenta_id, tipo, nombre) values (a, 'persona', 'M2 sin teléfono') returning id into c2;
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono) values (a, 'persona', 'M2b teléfono vacío', '  ') returning id into c2b;
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono, estado) values (a, 'persona', 'M3 inactivo', '+5491100000003', 'inactivo') returning id into c3;
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono, etiquetas) values (a, 'persona', 'M4 de baja', '+5491100000004', array[et_baja]) returning id into c4;
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono, etiquetas) values (a, 'persona', 'M5 ya acepta', '+5491100000005', array[et_acepta]) returning id into c5;
+  insert into public.clientes (cuenta_id, tipo, nombre, telefono) values (b, 'persona', 'MB otra cuenta', '+5491100000006') returning id into cb;
+
+  perform set_config('t.mids', concat_ws(',', c1, c1b, c2, c2b, c3, c4, c5, cb), true);
+  perform set_config('t.mc', concat_ws(',', c1, c1b, c4, cb), true);   -- c1, c1b, c4, cb
+  perform set_config('t.muc', uc::text, true);
+  perform set_config('t.metacep', et_acepta::text, true);
+  perform set_config('t.metbaja', et_baja::text, true);
+end $$;
+
+-- Administrador de A (con el módulo): marca solo a quien corresponde
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+declare n integer;
+begin
+  n := public.clientes_marcar_acepta_whatsapp(string_to_array(current_setting('t.mids'), ',')::bigint[]);
+  if n <> 2 then raise exception 'FALLO: marcó % clientes y tenían que ser 2 (activos, con teléfono, sin baja y sin la etiqueta)', n; end if;
+  if public.clientes_marcar_acepta_whatsapp(string_to_array(current_setting('t.mids'), ',')::bigint[]) <> 0 then
+    raise exception 'FALLO: marcar de nuevo no es idempotente';
+  end if;
+  if public.clientes_marcar_acepta_whatsapp('{}') <> 0 or public.clientes_marcar_acepta_whatsapp(null) <> 0 then
+    raise exception 'FALLO: una lista vacía no devolvió 0';
+  end if;
+  begin
+    perform public.clientes_marcar_acepta_whatsapp(array(select generate_series(1, 501)::bigint));
+    raise exception 'FALLO: aceptó más de 500 clientes';
+  exception when sqlstate '22023' then null;
+  end;
+end $$;
+reset role;
+
+-- Lo que quedó: los dos marcados, la baja respetada y la otra cuenta intacta
+do $$
+declare
+  ids bigint[] := string_to_array(current_setting('t.mc'), ',')::bigint[];
+  acep bigint := current_setting('t.metacep')::bigint;
+  baja bigint := current_setting('t.metbaja')::bigint;
+begin
+  if (select count(*) from public.clientes where id = any (ids[1:2]) and etiquetas = array[acep]) <> 2 then
+    raise exception 'FALLO: los clientes elegibles no quedaron con «Acepta WhatsApp»';
+  end if;
+  if (select etiquetas from public.clientes where id = ids[3]) is distinct from array[baja] then
+    raise exception 'FALLO: «Marcar como que aceptaron» le agregó la etiqueta a alguien que había pedido la baja';
+  end if;
+  if (select etiquetas from public.clientes where id = ids[4]) <> '{}' then
+    raise exception 'FALLO: «Marcar como que aceptaron» tocó a un cliente de otra cuenta';
+  end if;
+  if exists (select 1 from public.clientes where nombre in ('M2 sin teléfono', 'M2b teléfono vacío', 'M3 inactivo') and etiquetas <> '{}') then
+    raise exception 'FALLO: marcó a un cliente sin teléfono o inactivo';
+  end if;
+end $$;
+
+-- Vendedor: 42501
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  perform public.clientes_marcar_acepta_whatsapp('{1}');
+  raise exception 'FALLO: un vendedor pudo marcar clientes';
+exception when sqlstate '42501' then null;
+end $$;
+reset role;
+
+-- Administrador de una cuenta SIN el módulo: 42501
+select set_config('request.jwt.claim.sub', current_setting('t.muc'), true);
+set local role authenticated;
+do $$
+begin
+  perform public.clientes_marcar_acepta_whatsapp('{1}');
+  raise exception 'FALLO: un administrador sin el módulo difusiones pudo marcar clientes';
+exception when sqlstate '42501' then null;
+end $$;
+reset role;
+
+-- Administrador con el módulo pero sin la etiqueta «Acepta WhatsApp» en su cuenta (B): error claro, sin tocar nada
+select set_config('request.jwt.claim.sub', current_setting('t.kpub'), true);
+set local role authenticated;
+do $$
+begin
+  perform public.clientes_marcar_acepta_whatsapp(string_to_array(current_setting('t.mc'), ',')::bigint[]);
+  raise exception 'FALLO: marcó clientes sin que la cuenta tenga la etiqueta «Acepta WhatsApp»';
+exception when sqlstate 'P0002' then null;
 end $$;
 reset role;
 
