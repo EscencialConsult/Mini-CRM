@@ -104,6 +104,11 @@ const RESOURCES: Record<string, ResourceConfig> = {
     writable: ["nombre", "descripcion", "precio", "activo"],
     busqueda: "sin_tildes",
   },
+  // Historial de difusiones por WhatsApp: solo lectura (las escribe la función `kapso-difusion`)
+  difusiones: {
+    table: "difusiones",
+    writable: [],
+  },
   // Solo el administrador (RLS); el canal del sistema (Landing) no se borra
   canales: {
     table: "canales",
@@ -418,6 +423,8 @@ const mensajeDeFuncion = async (error: unknown): Promise<HttpError> => {
 export interface CrmDataProvider extends DataProvider {
   /** Llama a una función SQL (security invoker: aplica RLS del usuario). */
   rpc<T>(funcion: string, args?: Record<string, unknown>): Promise<T>;
+  /** Difusiones por WhatsApp (Edge Function `kapso-difusion`): enviar, simular, estado, detener, plantillas. */
+  difusion<T>(pedido: object): Promise<T>;
   crearUsuario(datos: NuevoUsuario): Promise<Usuario>;
   actualizarUsuario(cambios: CambiosUsuario): Promise<Usuario>;
   /** Cuentas con su plan y su titular (solo la plataforma; Edge Function `cuentas`). */
@@ -497,7 +504,7 @@ export const getDataProvider = (): CrmDataProvider => {
   };
 
   const invocarFuncion = async <T>(
-    funcion: "users" | "cuentas",
+    funcion: "users" | "cuentas" | "kapso-difusion",
     method: "GET" | "POST" | "PATCH",
     body?: object,
   ): Promise<T> => {
@@ -647,6 +654,8 @@ export const getDataProvider = (): CrmDataProvider => {
       guard(() => base.deleteMany(nombreEscritura(resource), params)),
 
     rpc,
+    difusion: <T>(pedido: object) =>
+      invocarFuncion<T>("kapso-difusion", "POST", pedido),
     crearUsuario: (datos) => invocarUsuarios<Usuario>("POST", datos),
     actualizarUsuario: (cambios) => invocarUsuarios<Usuario>("PATCH", cambios),
     listarCuentas,

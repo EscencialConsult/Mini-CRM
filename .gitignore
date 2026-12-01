@@ -31,3 +31,9 @@ session-*.md
 
 # Local Netlify folder
 .netlify
+
+# credenciales y copias de seguridad de códigos: nunca al repositorio
+credenciales-*.md
+kapso-backup-codes*
+SINTOKEN.tx*
+.claude/worktrees/

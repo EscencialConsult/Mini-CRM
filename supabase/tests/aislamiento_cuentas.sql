@@ -986,6 +986,239 @@ begin
 end $$;
 reset role;
 
+-- ----------------------------------------------------------------------------
+-- 9) WhatsApp por Kapso (20261201100000): entregas sin duplicar y registro atómico
+-- ----------------------------------------------------------------------------
+-- Sin sesión, como la clave de servicio: las secciones anteriores dejan un usuario en `sub`
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint; b bigint; u uuid := gen_random_uuid();
+  r jsonb; r2 jsonb; r3 jsonb; rb jsonb; n int; viejas int;
+begin
+  insert into public.cuentas (nombre) values ('Kapso A') returning id into a;
+  insert into public.cuentas (nombre) values ('Kapso B') returning id into b;
+  perform public.cuenta_sembrar(a);
+  perform public.cuenta_sembrar(b);
+  insert into auth.users (id, aud, role, email) values (u, 'authenticated', 'authenticated', 'admin-kapso-a@prueba.invalid');
+  insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma)
+    values (u, 'Admin', 'KapsoA', 'admin-kapso-a@prueba.invalid', 'administrador', a, '{}', false);
+  perform set_config('t.kpu', u::text, true);
+  perform set_config('t.kpa', a::text, true);
+
+  -- Permisos: solo service_role
+  if has_table_privilege('anon', 'public.kapso_entregas', 'select')
+     or has_table_privilege('authenticated', 'public.kapso_entregas', 'select')
+     or has_table_privilege('authenticated', 'public.kapso_entregas', 'insert') then
+    raise exception 'FALLO: anon o authenticated acceden a kapso_entregas';
+  end if;
+  if not has_table_privilege('service_role', 'public.kapso_entregas', 'insert') then
+    raise exception 'FALLO: service_role no puede escribir kapso_entregas';
+  end if;
+  if has_column_privilege('authenticated', 'public.whatsapp_numeros', 'webhook_secreto', 'select') then
+    raise exception 'FALLO: authenticated puede leer el secreto del webhook';
+  end if;
+  if not has_function_privilege('service_role', 'public.kapso_entrega_registrar(text, text, bigint)', 'execute')
+     or not has_function_privilege('service_role', 'public.kapso_registrar_mensaje(bigint, text, text, text, text, timestamptz)', 'execute')
+     or not has_function_privilege('service_role', 'public.kapso_entregas_limpiar()', 'execute')
+     or not has_function_privilege('service_role', 'public.whatsapp_numero_cuenta(text)', 'execute') then
+    raise exception 'FALLO: service_role no puede ejecutar las funciones de Kapso';
+  end if;
+  if has_function_privilege('anon', 'public.kapso_registrar_mensaje(bigint, text, text, text, text, timestamptz)', 'execute')
+     or has_function_privilege('authenticated', 'public.kapso_registrar_mensaje(bigint, text, text, text, text, timestamptz)', 'execute')
+     or has_function_privilege('authenticated', 'public.kapso_entrega_registrar(text, text, bigint)', 'execute')
+     or has_function_privilege('authenticated', 'public.whatsapp_numero_cuenta(text)', 'execute') then
+    raise exception 'FALLO: anon o authenticated ejecutan funciones de Kapso';
+  end if;
+
+  -- Entregas: la primera vez true, la repetida false
+  if not public.kapso_entrega_registrar('prueba-k-1', 'whatsapp.message.received', a) then
+    raise exception 'FALLO: una entrega nueva no se registró como nueva';
+  end if;
+  if public.kapso_entrega_registrar('prueba-k-1', 'whatsapp.message.received', a) then
+    raise exception 'FALLO: una entrega repetida se registró como nueva';
+  end if;
+  if not public.kapso_entrega_registrar('prueba-k-2', 'whatsapp.message.received') then
+    raise exception 'FALLO: una entrega con otra clave (y sin cuenta) no se registró';
+  end if;
+
+  -- Limpieza: borra lo de más de 30 días y deja lo reciente
+  insert into public.kapso_entregas (idempotency_key, evento, recibida_en)
+    values ('prueba-k-vieja', 'x', now() - interval '31 days');
+  viejas := public.kapso_entregas_limpiar();
+  if viejas < 1 or exists (select 1 from public.kapso_entregas where idempotency_key = 'prueba-k-vieja')
+     or not exists (select 1 from public.kapso_entregas where idempotency_key = 'prueba-k-1') then
+    raise exception 'FALLO: la limpieza de entregas no borró lo viejo o borró lo reciente';
+  end if;
+
+  -- Números: un phone_number_id activo pertenece a UNA cuenta
+  insert into public.whatsapp_numeros (cuenta_id, kapso_numero_id, webhook_secreto) values (a, 'pn-prueba-1', 's1');
+  begin
+    insert into public.whatsapp_numeros (cuenta_id, kapso_numero_id, webhook_secreto) values (b, 'pn-prueba-1', 's2');
+    raise exception 'FALLO: el mismo número de Kapso quedó activo en dos cuentas';
+  exception when unique_violation then null;
+  end;
+  insert into public.whatsapp_numeros (cuenta_id, kapso_numero_id, webhook_secreto, activo)
+    values (b, 'pn-prueba-1', 's2', false);   -- inactivo: permitido
+  begin
+    insert into public.whatsapp_numeros (cuenta_id, webhook_secreto) values (b, 's3');
+    raise exception 'FALLO: un número activo sin kapso_numero_id';
+  exception when check_violation then null;
+  end;
+  if public.whatsapp_numero_cuenta('pn-prueba-1') is distinct from a
+     or public.whatsapp_numero_cuenta('pn-inexistente') is not null then
+    raise exception 'FALLO: whatsapp_numero_cuenta no resuelve la cuenta por kapso_numero_id';
+  end if;
+
+  -- Registrar mensaje: crea el cliente en LA cuenta, con canal WhatsApp y el administrador
+  r := public.kapso_registrar_mensaje(a, '5491155551234', 'Ana Prueba', 'hola', 'wamid.prueba.1', now());
+  if (r ->> 'cliente_nuevo')::boolean is not true
+     or not exists (
+       select 1 from public.clientes c
+       where c.id = (r ->> 'cliente_id')::bigint and c.cuenta_id = a and c.asignado_a = u and c.nombre = 'Ana Prueba'
+         and c.canal_id = (select ca.id from public.canales ca where ca.cuenta_id = a and ca.clave = 'whatsapp')
+     ) then
+    raise exception 'FALLO: el primer mensaje no creó el cliente en la cuenta con canal WhatsApp';
+  end if;
+  -- Mismo teléfono escrito de otra forma (0 + área + 15): el mismo cliente
+  r2 := public.kapso_registrar_mensaje(a, '011 15 5555-1234', 'Otro Nombre', 'chau', 'wamid.prueba.2', now());
+  if (r2 ->> 'cliente_id') <> (r ->> 'cliente_id') or (r2 ->> 'cliente_nuevo')::boolean then
+    raise exception 'FALLO: el mismo teléfono con otro formato creó un cliente duplicado';
+  end if;
+  -- Mismo mensaje repetido: no se guarda otra nota
+  r3 := public.kapso_registrar_mensaje(a, '+54 9 11 5555 1234', 'Ana Prueba', 'hola', 'wamid.prueba.1', now());
+  select count(*) into n from public.actividades where cliente_id = (r ->> 'cliente_id')::bigint and tipo = 'nota';
+  if n <> 2 or (r3 ->> 'duplicado')::boolean is not true then
+    raise exception 'FALLO: un mismo mensaje (wamid) se guardó dos veces (% notas)', n;
+  end if;
+  select count(*) into n from public.clientes where cuenta_id = a and telefono is not null
+    and regexp_replace(telefono, '\D', '', 'g') like '%55551234';
+  if n <> 1 then raise exception 'FALLO: hay % clientes con el mismo teléfono en la cuenta', n; end if;
+  -- El mismo teléfono en OTRA cuenta es otro cliente (nada se comparte entre cuentas)
+  rb := public.kapso_registrar_mensaje(b, '5491155551234', null, 'hola', 'wamid.prueba.1', now());
+  if (rb ->> 'cliente_nuevo')::boolean is not true or (rb ->> 'cliente_id') = (r ->> 'cliente_id')
+     or not exists (select 1 from public.clientes where id = (rb ->> 'cliente_id')::bigint and cuenta_id = b and nombre = 'Cliente WhatsApp')
+     or not exists (select 1 from public.actividades where cliente_id = (rb ->> 'cliente_id')::bigint and cuenta_id = b) then
+    raise exception 'FALLO: el mensaje de otra cuenta se mezcló con la primera (o su wamid se tomó como repetido)';
+  end if;
+  begin
+    perform public.kapso_registrar_mensaje(a, 'abc', null, 'x', null, null);
+    raise exception 'FALLO: se aceptó un teléfono inválido';
+  exception when sqlstate '22023' then null;
+  end;
+end $$;
+
+-- Con sesión (authenticated): solo ve los números de su cuenta, sin el secreto, y no puede llamar a Kapso
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+begin
+  if not exists (select 1 from public.whatsapp_numeros) or exists (
+    select 1 from public.whatsapp_numeros where cuenta_id <> current_setting('t.kpa')::bigint
+  ) then
+    raise exception 'FALLO: whatsapp_numeros muestra números de otra cuenta (o ninguno)';
+  end if;
+  begin
+    perform webhook_secreto from public.whatsapp_numeros;
+    raise exception 'FALLO: authenticated leyó webhook_secreto';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.kapso_registrar_mensaje(current_setting('t.kpa')::bigint, '5491100000000', null, 'x', null, null);
+    raise exception 'FALLO: authenticated ejecutó kapso_registrar_mensaje';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- ----------------------------------------------------------------------------
+-- 10) Difusiones y bajas por WhatsApp (20261201110000)
+-- ----------------------------------------------------------------------------
+-- La sección 9 termina con la sesión de un usuario de Kapso A: se vuelve a «sin sesión» (clave de servicio)
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint := current_setting('t.kpa')::bigint;
+  b bigint; ub uuid := gen_random_uuid();
+  cli bigint; d_a bigint; d_b bigint; n int; et bigint; notas_antes int;
+begin
+  select id into b from public.cuentas where nombre = 'Kapso B';
+  insert into auth.users (id, aud, role, email) values (ub, 'authenticated', 'authenticated', 'admin-kapso-b@prueba.invalid');
+  insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma)
+    values (ub, 'Admin', 'KapsoB', 'admin-kapso-b@prueba.invalid', 'administrador', b, '{}', false);
+
+  if has_table_privilege('anon', 'public.difusiones', 'select')
+     or has_table_privilege('authenticated', 'public.difusiones', 'insert')
+     or has_table_privilege('authenticated', 'public.difusion_destinatarios', 'update')
+     or has_function_privilege('authenticated', 'public.kapso_marcar_baja(bigint, text)', 'execute')
+     or has_function_privilege('anon', 'public.kapso_marcar_baja(bigint, text)', 'execute')
+     or not has_function_privilege('service_role', 'public.kapso_marcar_baja(bigint, text)', 'execute') then
+    raise exception 'FALLO: permisos de difusiones o kapso_marcar_baja incorrectos';
+  end if;
+
+  insert into public.difusiones (cuenta_id, nombre, kapso_broadcast_id, plantilla_id, plantilla_nombre)
+    values (a, 'Difusión A', 'bc-prueba-a', 'tpl', 'promo_navidad') returning id into d_a;
+  insert into public.difusiones (cuenta_id, nombre, kapso_broadcast_id, plantilla_id) values (b, 'Difusión B', 'bc-prueba-b', 'tpl') returning id into d_b;
+  select id into cli from public.clientes where cuenta_id = a and telefono = '+5491155551234';
+  insert into public.difusion_destinatarios (difusion_id, cuenta_id, cliente_id, telefono) values (d_a, a, cli, '+5491155551234');
+  begin
+    -- un destinatario de la cuenta B en una difusión de la cuenta A
+    insert into public.difusion_destinatarios (difusion_id, cuenta_id, cliente_id, telefono) values (d_a, b, null, '+5491100000000');
+    raise exception 'FALLO: un destinatario de otra cuenta entró en una difusión ajena';
+  exception when sqlstate '23503' then null;
+  end;
+
+  -- Baja: etiqueta creada en la cuenta, sumada sin pisar las existentes, una sola nota
+  insert into public.etiquetas (cuenta_id, nombre) values (a, 'Otra etiqueta') returning id into et;
+  update public.clientes set etiquetas = array[et] where id = cli;
+  select count(*) into notas_antes from public.actividades where cliente_id = cli;
+  if not public.kapso_marcar_baja(a, '011 15 5555-1234') then
+    raise exception 'FALLO: la baja no encontró al cliente por teléfono';
+  end if;
+  if not exists (
+       select 1 from public.clientes c join public.etiquetas e on e.id = any (c.etiquetas)
+       where c.id = cli and e.cuenta_id = a and e.nombre = 'No enviar WhatsApp')
+     or not (select etiquetas @> array[et] from public.clientes where id = cli) then
+    raise exception 'FALLO: la baja no sumó la etiqueta o pisó las que tenía el cliente';
+  end if;
+  perform public.kapso_marcar_baja(a, '5491155551234');   -- repetida
+  select count(*) into n from public.actividades where cliente_id = cli and titulo = 'Pidió no recibir más mensajes por WhatsApp';
+  if n <> 1 or (select count(*) from public.actividades where cliente_id = cli) <> notas_antes + 1 then
+    raise exception 'FALLO: la baja repetida duplicó la nota (%)', n;
+  end if;
+  select count(*) into n from public.etiquetas where cuenta_id = a and lower(nombre) = 'no enviar whatsapp';
+  if n <> 1 then raise exception 'FALLO: la etiqueta de baja se duplicó (%)', n; end if;
+  -- Sin cliente con ese teléfono (en esa cuenta): false y no crea nada
+  if public.kapso_marcar_baja(a, '5493510000000') or public.kapso_marcar_baja(a, 'abc') then
+    raise exception 'FALLO: una baja de un teléfono desconocido devolvió true';
+  end if;
+  if exists (select 1 from public.etiquetas where cuenta_id = b and lower(nombre) = 'no enviar whatsapp') then
+    raise exception 'FALLO: la baja de una cuenta tocó las etiquetas de otra';
+  end if;
+end $$;
+
+-- Con sesión: cada administrador ve solo las difusiones de su cuenta y no puede escribirlas
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.difusiones) <> 1
+     or exists (select 1 from public.difusiones where nombre <> 'Difusión A')
+     or (select count(*) from public.difusion_destinatarios) <> 1 then
+    raise exception 'FALLO: las difusiones se ven entre cuentas';
+  end if;
+  if (select plantilla_nombre from public.difusiones where nombre = 'Difusión A') is distinct from 'promo_navidad' then
+    raise exception 'FALLO: la cuenta propia no lee plantilla_nombre de su difusión';
+  end if;
+  begin
+    insert into public.difusiones (cuenta_id, nombre, kapso_broadcast_id, plantilla_id)
+      values (current_setting('t.kpa')::bigint, 'Manual', 'bc-manual', 'tpl');
+    raise exception 'FALLO: authenticated escribió una difusión';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 select 'aislamiento_ok' as resultado;
 
 rollback;

@@ -1,0 +1,495 @@
+// Edge Function `kapso-difusion`: difusiones (envío masivo) de WhatsApp por las Broadcasts de Kapso.
+// Solo administradores activos de la cuenta. Ver DIFUSION.md (decisión, consentimiento y tablas).
+// Contrato (igual que `users` y `cuentas`): éxito → { data: … }; error → { message, code } con el HTTP que corresponde.
+//   POST { accion: "plantillas", numero_id? }
+//        → { data: { numero_id, plantillas: [{ id, nombre, idioma, categoria, cuerpo, variables[], formato, compatible, motivo_incompatible? }] } }
+//   POST { accion?: "enviar", nombre, plantilla_id, cliente_ids[], parametros?, numero_id?, simular? }
+//        → filtra por consentimiento, normaliza teléfonos, crea la broadcast, agrega destinatarios y la inicia
+//          (con `simular: true` no manda nada: devuelve a cuántos saldría, por qué se excluye al resto y muestras)
+//   POST { accion: "estado",  id }   → métricas de la difusión (id = el de la tabla `difusiones`)
+//   POST { accion: "detener", id }   → corta el envío (los pendientes quedan sin enviar; no se puede reanudar)
+//
+// La cuenta, el número de envío y la lista de destinatarios NUNCA salen del pedido sin verificarse:
+//   - la cuenta es la del JWT; los clientes se leen filtrados por esa cuenta (la clave de servicio no pasa por RLS);
+//   - el número sale de `whatsapp_numeros` de esa cuenta (no se acepta un phone_number_id cualquiera);
+//   - solo se manda a clientes con la etiqueta «Acepta WhatsApp» y sin «No enviar WhatsApp».
+//
+// Secretos:
+//   KAPSO_API_KEY            obligatorio (el mismo de kapso-webhook; no va en el chat ni en archivos)
+//   KAPSO_PLATFORM_URL       opcional, por defecto https://api.kapso.ai/platform/v1
+//   KAPSO_API_URL            opcional, por defecto https://api.kapso.ai/meta/whatsapp/v24.0 (plantillas; el mismo que usa kapso-webhook)
+//   KAPSO_DIFUSION_MAX       opcional, tope de destinatarios por envío (por defecto 500)
+//   KAPSO_DIFUSION_MAX_DIA   opcional, tope por cuenta cada 24 h (por defecto 1000)
+//
+// Despliegue (NO hecho; lo decide Pedro): npx supabase functions deploy kapso-difusion --use-api
+// (con verificación de JWT: acá sí llega un token de usuario).
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  type ClienteDifusion,
+  consumoDiario,
+  contarConConsentimiento,
+  contarMotivos,
+  estadoLocal,
+  ETIQUETA_ACEPTA,
+  ETIQUETA_BAJA,
+  leerParametros,
+  muestrasDeMensajes,
+  normalizarNombre,
+  ordenarPlantillas,
+  type PlantillaResumen,
+  resumirPlantilla,
+  seleccionarDestinatarios,
+  validarParametrosDePlantilla,
+} from "./difusion.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const admin = createClient(
+  Deno.env.get("SUPABASE_URL") ?? "",
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+  { auth: { persistSession: false, autoRefreshToken: false } },
+);
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly code: string,
+  ) {
+    super(message);
+  }
+}
+
+const respond = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", ...corsHeaders },
+  });
+
+// Mismo contrato que las funciones `users` y `cuentas`: éxito → { data }, error → { message, code }
+const responderOk = (data: unknown) => respond(200, { data });
+const responderError = (status: number, message: string, code: string) => respond(status, { message, code });
+
+const texto = (valor: unknown) => (typeof valor === "string" ? valor.trim() : "");
+const entero = (valor: unknown, porDefecto: number) => {
+  const n = Number.parseInt(String(valor ?? ""), 10);
+  return Number.isFinite(n) && n > 0 ? n : porDefecto;
+};
+
+interface Actor {
+  id: string;
+  cuenta_id: number;
+  modulos: string[];
+}
+
+/** JWT del llamador → administrador activo de una cuenta activa, con el módulo de clientes. */
+const exigirAdministrador = async (req: Request): Promise<Actor> => {
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) throw new HttpError(401, "Falta la sesión", "no_session");
+  const { data: auth, error: authError } = await admin.auth.getUser(token);
+  if (authError || !auth.user) throw new HttpError(401, "Sesión inválida", "invalid_session");
+
+  const { data: perfil } = await admin
+    .from("usuarios")
+    .select("id, cuenta_id, rol, activo, modulos")
+    .eq("id", auth.user.id)
+    .maybeSingle<{ id: string; cuenta_id: number; rol: string; activo: boolean; modulos: string[] }>();
+  if (!perfil || !perfil.activo || perfil.rol !== "administrador") {
+    throw new HttpError(403, "Solo un administrador puede hacer difusiones", "not_allowed");
+  }
+
+  const { data: cuenta } = await admin
+    .from("cuentas")
+    .select("*")
+    .eq("id", perfil.cuenta_id)
+    .maybeSingle<{ id: number; activa: boolean; modulos: string[]; prueba_hasta?: string | null }>();
+  if (!cuenta) throw new HttpError(403, "La cuenta no existe", "no_account");
+  if (!cuenta.activa) throw new HttpError(403, "La cuenta está suspendida", "account_suspended");
+  if (cuenta.prueba_hasta && Date.parse(cuenta.prueba_hasta) <= Date.now()) {
+    throw new HttpError(403, "La prueba gratis de la cuenta terminó", "trial_ended");
+  }
+  // Se necesita el módulo en la cuenta y en el usuario (la clave de servicio no pasa por tiene_modulo())
+  if (!cuenta.modulos.includes("clientes") || !perfil.modulos.includes("clientes")) {
+    throw new HttpError(403, "Falta el módulo Clientes", "module_missing");
+  }
+  return { id: perfil.id, cuenta_id: perfil.cuenta_id, modulos: perfil.modulos };
+};
+
+// ---- Kapso ------------------------------------------------------------------------------------
+
+/** `platform`: broadcasts y números (…/platform/v1). `meta`: plantillas y mensajes (…/meta/whatsapp/v24.0). */
+const kapso = async (metodo: string, ruta: string, cuerpo?: unknown, api: "platform" | "meta" = "platform") => {
+  const apiKey = Deno.env.get("KAPSO_API_KEY");
+  if (!apiKey) throw new HttpError(503, "Falta configurar KAPSO_API_KEY en el servidor", "kapso_not_configured");
+  const base = (
+    api === "platform"
+      ? (Deno.env.get("KAPSO_PLATFORM_URL") ?? "https://api.kapso.ai/platform/v1")
+      : (Deno.env.get("KAPSO_API_URL") ?? "https://api.kapso.ai/meta/whatsapp/v24.0")
+  ).replace(/\/+$/, "");
+  const r = await fetch(`${base}${ruta}`, {
+    method: metodo,
+    headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
+    body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+  });
+  const bruto = await r.text();
+  let json: Record<string, unknown> = {};
+  try {
+    json = bruto ? JSON.parse(bruto) : {};
+  } catch {
+    // respuesta no JSON: queda solo en el registro
+  }
+  if (!r.ok) {
+    // Sin el cuerpo de la respuesta: Kapso/Meta pueden repetir en él el teléfono del destinatario
+    const codigo = (json.error as { code?: unknown } | undefined)?.code;
+    console.error("kapso-difusion.kapso_error", {
+      metodo,
+      api,
+      status: r.status,
+      codigo: typeof codigo === "string" || typeof codigo === "number" ? codigo : undefined,
+    });
+    const mensaje =
+      r.status === 401 ? "Kapso rechazó la clave de API"
+      : r.status === 404 ? "Kapso no encontró el número o la plantilla"
+      : r.status === 422 ? "Kapso rechazó los datos (¿plantilla sin aprobar o número de prueba?)"
+      : r.status === 429 ? "Kapso pidió esperar un minuto (límite de pedidos)"
+      : "Kapso no pudo completar el pedido";
+    throw new HttpError(502, mensaje, `kapso_${r.status}`);
+  }
+  return json;
+};
+
+// ---- Base -------------------------------------------------------------------------------------
+
+/** Ids de las etiquetas de consentimiento y de baja en el catálogo de la cuenta. */
+const leerEtiquetas = async (cuentaId: number) => {
+  const { data, error } = await admin.from("etiquetas").select("id, nombre").eq("cuenta_id", cuentaId);
+  if (error) throw new HttpError(500, "No se pudieron leer las etiquetas", "tags_failed");
+  const buscar = (nombre: string) =>
+    (data ?? []).find((e: { id: number; nombre: string }) => normalizarNombre(e.nombre) === normalizarNombre(nombre))?.id ??
+    null;
+  return { acepta: buscar(ETIQUETA_ACEPTA) as number | null, baja: buscar(ETIQUETA_BAJA) as number | null };
+};
+
+const leerClientes = async (cuentaId: number, ids: number[]): Promise<ClienteDifusion[]> => {
+  const salida: ClienteDifusion[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await admin
+      .from("clientes")
+      .select("id, tipo, nombre, apellido, razon_social, telefono, estado, etiquetas")
+      .eq("cuenta_id", cuentaId) // la clave de servicio no pasa por RLS: el filtro de cuenta es obligatorio
+      .in("id", ids.slice(i, i + 200));
+    if (error) throw new HttpError(500, "No se pudieron leer los clientes", "clients_failed");
+    salida.push(...((data ?? []) as ClienteDifusion[]));
+  }
+  return salida;
+};
+
+/** Número de envío de la cuenta: el único activo, o el pedido (siempre verificado contra la cuenta). */
+const numeroDeLaCuenta = async (cuentaId: number, numeroId: unknown) => {
+  const { data, error } = await admin
+    .from("whatsapp_numeros")
+    .select("id, numero, kapso_numero_id")
+    .eq("cuenta_id", cuentaId)
+    .eq("activo", true)
+    .not("kapso_numero_id", "is", null);
+  if (error) throw new HttpError(500, "No se pudo leer el número de WhatsApp", "number_failed");
+  const numeros = (data ?? []) as { id: number; numero: string; kapso_numero_id: string }[];
+  if (!numeros.length) throw new HttpError(409, "La cuenta no tiene un número de WhatsApp conectado", "no_number");
+  if (numeroId === undefined || numeroId === null) {
+    if (numeros.length > 1) throw new HttpError(400, "La cuenta tiene varios números: indicá «numero_id»", "number_required");
+    return numeros[0];
+  }
+  const elegido = numeros.find((n) => n.id === Number(numeroId));
+  if (!elegido) throw new HttpError(404, "Ese número no es de la cuenta", "number_not_found");
+  return elegido;
+};
+
+const difusionDeLaCuenta = async (cuentaId: number, id: unknown) => {
+  const { data } = await admin
+    .from("difusiones")
+    .select("id, cuenta_id, kapso_broadcast_id, estado")
+    .eq("id", Number(id))
+    .eq("cuenta_id", cuentaId)
+    .maybeSingle<{ id: number; cuenta_id: number; kapso_broadcast_id: string; estado: string }>();
+  // De otra cuenta se trata como inexistente
+  if (!data) throw new HttpError(404, "Difusión no encontrada", "not_found");
+  return data;
+};
+
+// ---- Plantillas -------------------------------------------------------------------------------
+
+/**
+ * Plantillas APROBADAS del número: se pide a Kapso la cuenta de WhatsApp Business (WABA) del número y se
+ * listan sus plantillas. Como el WABA sale del número de ESTA cuenta, una cuenta nunca ve plantillas de otra.
+ * Kapso documenta `GET …/message_templates?status&limit` pero no el parámetro `after`: se sigue la paginación
+ * solo si Meta informa `paging.next` (hasta 5 páginas de 100); sin eso, hasta 100 plantillas.
+ */
+const plantillasDelNumero = async (kapsoNumeroId: string): Promise<PlantillaResumen[]> => {
+  const ficha = await kapso("GET", `/whatsapp/phone_numbers/${encodeURIComponent(kapsoNumeroId)}`);
+  const waba = (ficha.data as { business_account_id?: string | null } | undefined)?.business_account_id;
+  if (!waba) throw new HttpError(409, "Kapso no informa la cuenta de WhatsApp Business de ese número", "no_waba");
+
+  const porId = new Map<string, PlantillaResumen>();
+  let despues = "";
+  for (let pagina = 0; pagina < 5; pagina++) {
+    const consulta = `?status=APPROVED&limit=100${despues ? `&after=${encodeURIComponent(despues)}` : ""}`;
+    const r = await kapso("GET", `/${encodeURIComponent(waba)}/message_templates${consulta}`, undefined, "meta");
+    const datos = Array.isArray(r.data) ? r.data : [];
+    for (const cruda of datos) {
+      const resumen = resumirPlantilla(cruda);
+      if (resumen) porId.set(resumen.id, resumen);
+    }
+    const paginado = r.paging as { next?: unknown; cursors?: { after?: unknown } } | undefined;
+    const siguiente = typeof paginado?.cursors?.after === "string" ? paginado.cursors.after : "";
+    if (!paginado?.next || !siguiente || siguiente === despues || datos.length === 0) break;
+    despues = siguiente;
+  }
+  return ordenarPlantillas([...porId.values()]);
+};
+
+// ---- Acciones ---------------------------------------------------------------------------------
+
+const plantillas = async (actor: Actor, body: Record<string, unknown>) => {
+  const numero = await numeroDeLaCuenta(actor.cuenta_id, body.numero_id);
+  return { numero_id: numero.id, plantillas: await plantillasDelNumero(numero.kapso_numero_id) };
+};
+
+const enviar = async (actor: Actor, body: Record<string, unknown>) => {
+  const maximo = entero(Deno.env.get("KAPSO_DIFUSION_MAX"), 500);
+  const maximoDia = entero(Deno.env.get("KAPSO_DIFUSION_MAX_DIA"), 1000);
+  const nombre = texto(body.nombre).slice(0, 80);
+  const plantillaId = texto(body.plantilla_id);
+  const simular = body.simular === true;
+
+  if (!nombre) throw new HttpError(400, "Falta el nombre de la difusión", "invalid_name");
+  if (!/^[\w-]{1,64}$/.test(plantillaId)) throw new HttpError(400, "Falta o es inválido «plantilla_id»", "invalid_template");
+  if (!Array.isArray(body.cliente_ids) || !body.cliente_ids.length) {
+    throw new HttpError(400, "Falta la lista «cliente_ids»", "invalid_clients");
+  }
+  const ids = body.cliente_ids.map(Number);
+  if (ids.some((n) => !Number.isSafeInteger(n) || n <= 0)) {
+    throw new HttpError(400, "«cliente_ids» debe tener solo ids numéricos", "invalid_clients");
+  }
+  // No se recorta en silencio: quien manda tiene que saber que no salió todo
+  if (ids.length > maximo) {
+    throw new HttpError(400, `Hasta ${maximo} destinatarios por envío (pediste ${ids.length}). Mandalo en tandas`, "too_many");
+  }
+  const leidos = leerParametros(body.parametros);
+  if ("error" in leidos) throw new HttpError(400, leidos.error, "invalid_params");
+
+  const etiquetas = await leerEtiquetas(actor.cuenta_id);
+  if (etiquetas.acepta === null) {
+    throw new HttpError(409, `Creá la etiqueta «${ETIQUETA_ACEPTA}» y marcá a quienes aceptaron recibir mensajes`, "no_consent_tag");
+  }
+  const numero = await numeroDeLaCuenta(actor.cuenta_id, body.numero_id);
+
+  // La plantilla tiene que ser una APROBADA del WABA de ESTE número y completa con los parámetros pedidos.
+  // En el envío real, si no se puede verificar, no se envía; el simulacro sigue sin el cuerpo de muestra.
+  let plantilla: PlantillaResumen | null = null;
+  let listada = true;
+  try {
+    plantilla = (await plantillasDelNumero(numero.kapso_numero_id)).find((p) => p.id === plantillaId) ?? null;
+  } catch (e) {
+    if (!simular || !(e instanceof HttpError)) throw e;
+    listada = false;
+  }
+  if (listada && !plantilla) {
+    throw new HttpError(404, "Esa plantilla no está aprobada o no es del número de la cuenta", "template_not_found");
+  }
+  if (plantilla) {
+    if (!plantilla.compatible) {
+      throw new HttpError(409, plantilla.motivo_incompatible ?? "La plantilla no es compatible", "template_incompatible");
+    }
+    const faltante = validarParametrosDePlantilla(plantilla.variables, leidos.parametros);
+    if (faltante) throw new HttpError(400, faltante, "invalid_params");
+  }
+
+  const clientes = await leerClientes(actor.cuenta_id, ids);
+  const { destinatarios, excluidos } = seleccionarDestinatarios(ids, clientes, etiquetas.acepta, etiquetas.baja, leidos.parametros);
+  const resumen = { pedidos: new Set(ids).size, a_enviar: destinatarios.length, excluidos: contarMotivos(excluidos) };
+
+  if (simular) {
+    return {
+      simulacion: true,
+      ...resumen,
+      con_consentimiento: contarConConsentimiento(clientes, etiquetas.acepta),
+      detalle_excluidos: excluidos,
+      ...(plantilla ? { plantilla: { id: plantilla.id, nombre: plantilla.nombre, idioma: plantilla.idioma } } : {}),
+      ...(plantilla?.cuerpo ? { muestras: muestrasDeMensajes(plantilla.cuerpo, destinatarios) } : {}),
+    };
+  }
+  if (!plantilla) throw new HttpError(409, "No se pudo verificar la plantilla", "template_unverified");
+  if (!destinatarios.length) throw new HttpError(409, "Ningún cliente cumple las condiciones para recibir la difusión", "nobody");
+
+  // Tope diario por cuenta. Lo que Kapso todavía no confirmó (envío en curso o que quedó sin agregar) cuenta
+  // por lo que se iba a mandar. No es atómico: dos envíos que lleguen en el mismo instante pueden pasarse
+  // un poco del tope (ver DIFUSION.md).
+  const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const { data: recientes, error: errorTope } = await admin
+    .from("difusiones")
+    .select("total_agregados, total_pedidos, total_excluidos")
+    .eq("cuenta_id", actor.cuenta_id)
+    .gte("creada_en", desde);
+  if (errorTope) throw new HttpError(500, "No se pudo verificar el tope diario", "limit_check_failed");
+  const yaEnviados = consumoDiario(recientes ?? []);
+  if (yaEnviados + destinatarios.length > maximoDia) {
+    throw new HttpError(429, `Tope de ${maximoDia} mensajes cada 24 h por cuenta (ya van ${yaEnviados})`, "daily_limit");
+  }
+
+  // 1) Broadcast en borrador (todavía no se manda nada)
+  const creada = await kapso("POST", "/whatsapp/broadcasts", {
+    whatsapp_broadcast: { name: nombre, phone_number_id: numero.kapso_numero_id, whatsapp_template_id: plantilla.id },
+  });
+  const broadcastId = (creada.data as { id?: string } | undefined)?.id;
+  if (!broadcastId) throw new HttpError(502, "Kapso no devolvió el id de la difusión", "kapso_no_id");
+
+  // 2) Se anota ya: si algo falla después, queda constancia de qué se intentó
+  const { data: fila, error: errorFila } = await admin
+    .from("difusiones")
+    .insert({
+      cuenta_id: actor.cuenta_id,
+      usuario_id: actor.id,
+      nombre,
+      kapso_broadcast_id: broadcastId,
+      plantilla_id: plantilla.id,
+      plantilla_nombre: plantilla.nombre,
+      whatsapp_numero_id: numero.id,
+      estado: "borrador",
+      total_pedidos: resumen.pedidos,
+      total_excluidos: excluidos.length,
+      excluidos: contarMotivos(excluidos),
+    })
+    .select("id")
+    .single<{ id: number }>();
+  if (errorFila || !fila) {
+    console.error("kapso-difusion.registro_fallido", { broadcastId, codigo: errorFila?.code });
+    // Sin registro no se envía (no se podría consultar ni detener desde el CRM)
+    throw new HttpError(500, "No se pudo registrar la difusión; no se envió nada", "log_failed");
+  }
+  const marcar = (cambios: Record<string, unknown>) =>
+    admin.from("difusiones").update(cambios).eq("id", fila.id).then(({ error }: { error: { code?: string } | null }) => {
+      if (error) console.error("kapso-difusion.actualizar_fallido", { id: fila.id, codigo: error.code });
+    });
+
+  try {
+    // 3) Destinatarios (Kapso acepta hasta 1000 por pedido; el tope por envío es menor, pero se parte igual)
+    let agregados = 0;
+    const erroresKapso: string[] = [];
+    for (let i = 0; i < destinatarios.length; i += 1000) {
+      const lote = destinatarios.slice(i, i + 1000);
+      const r = await kapso("POST", `/whatsapp/broadcasts/${broadcastId}/recipients`, {
+        whatsapp_broadcast: {
+          recipients: lote.map(({ phone_number, components }) => (components.length ? { phone_number, components } : { phone_number })),
+        },
+      });
+      const d = r.data as { added?: number; errors?: string[] } | undefined;
+      agregados += d?.added ?? 0;
+      erroresKapso.push(...(d?.errors ?? []));
+    }
+    if (agregados === 0) {
+      await marcar({ estado: "fallida", total_agregados: 0, error: "Kapso no aceptó ningún destinatario" });
+      throw new HttpError(422, "Kapso no aceptó ningún destinatario (revisá la plantilla y sus variables)", "none_added");
+    }
+    // Ya está confirmado lo que Kapso aceptó: cuenta para el tope aunque el envío falle después
+    await marcar({ total_agregados: agregados });
+
+    // Constancia por cliente: qué número se mandó y con qué variables
+    const { error: errorDest } = await admin.from("difusion_destinatarios").insert(
+      destinatarios.map((d) => ({
+        difusion_id: fila.id,
+        cuenta_id: actor.cuenta_id,
+        cliente_id: d.cliente_id,
+        telefono: d.phone_number,
+        parametros: d.components[0]?.parameters ?? [],
+      })),
+    );
+    if (errorDest) console.error("kapso-difusion.destinatarios_no_registrados", { id: fila.id, codigo: errorDest.code });
+
+    // 4) Recién ahora se dispara
+    await kapso("POST", `/whatsapp/broadcasts/${broadcastId}/send`);
+    await marcar({ estado: "enviando", iniciada_en: new Date().toISOString() });
+
+    return {
+      id: fila.id,
+      estado: "enviando",
+      ...resumen,
+      agregados,
+      // Sin el texto de Kapso: puede traer teléfonos. La UI muestra cuántos fueron rechazados.
+      rechazados_por_kapso: erroresKapso.length,
+    };
+  } catch (e) {
+    // Quedó en borrador en Kapso (o a medias): no se reintenta solo, para no duplicar mensajes
+    if (!(e instanceof HttpError && e.code === "none_added")) {
+      await marcar({ estado: "fallida", error: e instanceof HttpError ? `${e.code}: ${e.message}`.slice(0, 500) : "error inesperado" });
+    }
+    throw e;
+  }
+};
+
+const estado = async (actor: Actor, body: Record<string, unknown>) => {
+  const dif = await difusionDeLaCuenta(actor.cuenta_id, body.id);
+  const r = await kapso("GET", `/whatsapp/broadcasts/${dif.kapso_broadcast_id}`);
+  const d = (r.data ?? {}) as Record<string, unknown>;
+  const metricas = {
+    estado_kapso: d.status,
+    total: d.total_recipients,
+    enviados: d.sent_count,
+    entregados: d.delivered_count,
+    leidos: d.read_count,
+    respondieron: d.responded_count,
+    fallidos: d.failed_count,
+    pendientes: d.pending_count,
+    omitidos_por_baja: d.suppressed_count,
+    motivo_corte: d.stop_reason,
+  };
+  // draft → borrador; scheduled/copying/sending → enviando; un estado desconocido no pisa el guardado
+  const local = estadoLocal(d.status);
+  const terminal = local === "completada" || local === "detenida" || local === "fallida";
+  await admin
+    .from("difusiones")
+    .update({
+      ...(local ? { estado: local } : {}),
+      metricas,
+      ...(terminal ? { terminada_en: new Date().toISOString() } : {}),
+    })
+    .eq("id", dif.id);
+  return { id: dif.id, estado: local ?? dif.estado, ...metricas };
+};
+
+const detener = async (actor: Actor, body: Record<string, unknown>) => {
+  const dif = await difusionDeLaCuenta(actor.cuenta_id, body.id);
+  const r = await kapso("PATCH", `/whatsapp/broadcasts/${dif.kapso_broadcast_id}`, { whatsapp_broadcast: { status: "stopped" } });
+  await admin.from("difusiones").update({ estado: "detenida", terminada_en: new Date().toISOString() }).eq("id", dif.id);
+  return { id: dif.id, estado: "detenida", estado_kapso: (r.data as { status?: string } | undefined)?.status ?? "stopped" };
+};
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  if (req.method !== "POST") return responderError(405, "Método no permitido", "method_not_allowed");
+  try {
+    const actor = await exigirAdministrador(req);
+    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || typeof body !== "object") throw new HttpError(400, "Cuerpo inválido", "invalid_body");
+    switch (body.accion ?? "enviar") {
+      case "enviar":
+        return responderOk(await enviar(actor, body));
+      case "plantillas":
+        return responderOk(await plantillas(actor, body));
+      case "estado":
+        return responderOk(await estado(actor, body));
+      case "detener":
+        return responderOk(await detener(actor, body));
+      default:
+        throw new HttpError(400, "Acción desconocida", "invalid_action");
+    }
+  } catch (e) {
+    if (e instanceof HttpError) return responderError(e.status, e.message, e.code);
+    console.error("kapso-difusion.error", e instanceof Error ? e.name : "desconocido");
+    return responderError(500, "Error interno", "internal");
+  }
+});

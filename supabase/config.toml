@@ -7,3 +7,7 @@ verify_jwt = false
 # Igual que `users`: verifica el JWT ella misma y exige que el llamador sea de la plataforma
 [functions.cuentas]
 verify_jwt = false
+
+# Kapso no manda token de Supabase: la función autentica cada entrega con la firma HMAC (KAPSO_WEBHOOK_SECRET)
+[functions.kapso-webhook]
+verify_jwt = false
