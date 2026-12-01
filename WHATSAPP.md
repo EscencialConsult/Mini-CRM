@@ -1,5 +1,7 @@
 # Integración con WhatsApp y Pedidos
 
+> **Plan original (2026-11-12), desactualizado:** hoy el CRM usa Kapso. Lo vigente está en `KAPSO.md` (cómo funciona, límites de envío, costos y alternativas) y en `DIFUSION.md` (envío masivo).
+
 Documento de trabajo del módulo. Recoge la propuesta original del usuario
 (`modulo_integracion_whatsapp_crm.md`, v1.0, 2026-11-12, no está en el repo) y lo decidido con
 él el 2026-11-12. **Estado: en definición, sin código.** Lo marcado como decisión ya está
