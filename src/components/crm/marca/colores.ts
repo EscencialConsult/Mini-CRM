@@ -141,46 +141,58 @@ export const deOklch = (l: number, c: number, h: number): Hex => {
  */
 const neutrosDeMarca = (color: Hex) => {
   const { c, h } = aOklch(color);
+  // Croma igual al de los grises de Dealflow (0.004-0.01): apenas un matiz, nunca un fondo de color
   const n = (l: number, croma: number): Hex =>
     deOklch(l, c < 0.03 ? 0 : croma, h);
   return {
     claro: {
-      "--background": n(0.972, 0.008),
-      "--secondary": n(0.95, 0.012),
-      "--muted": n(0.96, 0.01),
-      "--muted-foreground": n(0.49, 0.03),
-      "--accent": n(0.94, 0.014),
-      "--border": n(0.9, 0.014),
-      "--input": n(0.88, 0.016),
-      "--sidebar": n(0.965, 0.01),
-      "--sidebar-accent": n(0.93, 0.016),
-      "--sidebar-border": n(0.9, 0.014),
-      "--chart-3": n(0.72, 0.04),
-      "--chart-5": n(0.84, 0.03),
-      "--etiqueta-gris": n(0.5, 0.03),
+      "--background": n(0.975, 0.004),
+      "--secondary": n(0.955, 0.006),
+      "--muted": n(0.962, 0.005),
+      "--muted-foreground": n(0.49, 0.015),
+      "--accent": n(0.945, 0.006),
+      "--border": n(0.9, 0.008),
+      "--input": n(0.88, 0.009),
+      "--sidebar": n(0.97, 0.005),
+      "--sidebar-accent": n(0.935, 0.008),
+      "--sidebar-border": n(0.9, 0.008),
+      "--chart-3": n(0.72, 0.02),
+      "--chart-5": n(0.84, 0.015),
+      "--etiqueta-gris": n(0.5, 0.015),
     },
     oscuro: {
-      "--background": n(0.2, 0.01),
-      "--card": n(0.25, 0.012),
-      "--popover": n(0.25, 0.012),
-      "--secondary": n(0.3, 0.015),
-      "--muted": n(0.28, 0.012),
-      "--muted-foreground": n(0.74, 0.03),
-      "--accent": n(0.31, 0.014),
-      "--sidebar": n(0.15, 0.008),
-      "--sidebar-accent": n(0.24, 0.012),
-      "--chart-3": n(0.7, 0.04),
-      "--chart-5": n(0.82, 0.03),
-      "--etiqueta-gris": n(0.75, 0.03),
+      "--background": n(0.2, 0.006),
+      "--card": n(0.25, 0.008),
+      "--popover": n(0.25, 0.008),
+      "--secondary": n(0.3, 0.009),
+      "--muted": n(0.28, 0.008),
+      "--muted-foreground": n(0.74, 0.015),
+      "--accent": n(0.31, 0.009),
+      "--sidebar": n(0.15, 0.005),
+      "--sidebar-accent": n(0.24, 0.008),
+      "--chart-3": n(0.7, 0.02),
+      "--chart-5": n(0.82, 0.015),
+      "--etiqueta-gris": n(0.75, 0.015),
     },
   };
+};
+
+/**
+ * El color de la marca con la intensidad acotada: un rojo o un verde «de logo» en un botón grande
+ * cansa la vista. Se conserva el tono y la luminosidad; solo baja la saturación si se pasa.
+ */
+export const CROMA_MAXIMO = 0.15;
+export const suavizar = (color: Hex): Hex => {
+  const { l, c, h } = aOklch(color);
+  return c <= CROMA_MAXIMO ? color : deOklch(l, CROMA_MAXIMO, h);
 };
 
 /**
  * Las variables del tema que cambian con el color de la cuenta: el color principal (con contraste
  * 4.5:1 para texto contra la superficie menos favorable de cada modo) y los grises teñidos.
  */
-export const variablesDeMarca = (color: Hex): VariablesDeMarca => {
+export const variablesDeMarca = (original: Hex): VariablesDeMarca => {
+  const color = suavizar(original);
   const neutros = neutrosDeMarca(color);
   const armar = (fondo: Hex) => {
     // 4.6 y no 4.5: el texto del botón es casi blanco (#fefeff), no blanco puro

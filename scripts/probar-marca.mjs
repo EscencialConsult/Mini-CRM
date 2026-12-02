@@ -12,6 +12,28 @@ const M = await import(
 
 const casos = [
   [
+    "suavizar: baja la saturación de colores chillones y deja los sobrios",
+    () => {
+      const rojo = M.aOklch(M.suavizar("#c62828"));
+      assert.ok(rojo.c <= M.CROMA_MAXIMO + 0.005);
+      assert.ok(
+        Math.abs(rojo.h - M.aOklch("#c62828").h) < 6,
+        "conserva el tono",
+      );
+      assert.equal(M.suavizar("#37474f"), "#37474f");
+      for (const hex of ["#c62828", "#00e676", "#ff1744", "#2962ff"]) {
+        const v = M.variablesDeMarca(hex);
+        for (const modo of [v.claro, v.oscuro]) {
+          assert.ok(
+            M.aOklch(modo["--primary"]).c <= M.CROMA_MAXIMO + 0.01,
+            hex,
+          );
+          assert.ok(M.aOklch(modo["--background"]).c <= 0.008, hex);
+        }
+      }
+    },
+  ],
+  [
     "OKLCH: ida y vuelta conserva el color",
     () => {
       for (const hex of [
@@ -97,7 +119,7 @@ const casos = [
     "un color muy claro (amarillo) se oscurece hasta leerse sobre blanco",
     () => {
       const v = M.variablesDeMarca("#ffeb3b");
-      assert.ok(M.contraste(v.claro["--primary"], "#ffffff") >= 4.5);
+      assert.ok(M.contraste(v.claro["--primary"], v.claro["--accent"]) >= 4.5);
       // y el texto del botón se lee sobre el botón
       assert.ok(
         M.contraste(v.claro["--primary-foreground"], v.claro["--primary"]) >=
@@ -110,7 +132,9 @@ const casos = [
     () => {
       const v = M.variablesDeMarca("#0d1b3e");
       assert.equal(v.claro["--primary"], "#0d1b3e"); // en claro ya se lee: no se toca
-      assert.ok(M.contraste(v.oscuro["--primary"], "#1a181d") >= 4.5);
+      assert.ok(
+        M.contraste(v.oscuro["--primary"], v.oscuro["--accent"]) >= 4.5,
+      );
       assert.ok(
         M.contraste(v.oscuro["--primary-foreground"], v.oscuro["--primary"]) >=
           4.5,
