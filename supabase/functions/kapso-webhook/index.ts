@@ -38,7 +38,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { firmaValida } from "./firma.ts";
 import { leerEntrega, type MensajeEntrante } from "./mensaje.ts";
-import { contestar, registrarEntrega, type Registro, type ResultadoRegistro } from "./procesar.ts";
+import { codigoDeError, contestar, registrarEntrega, type Registro, type ResultadoRegistro } from "./procesar.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -234,8 +234,11 @@ const enviarTexto = async (phoneNumberId: string, telefono: string, texto: strin
       await new Promise((res) => setTimeout(res, espera));
       continue;
     }
-    // Solo el estado: el cuerpo del error de Meta a veces repite el número de destino
-    console.error("kapso-webhook.envio_fallido", { status: r.status });
+    // Estado y código (402 waba_access_lost = Kapso pausó los envíos por facturación). Nunca el texto del
+    // cuerpo: Meta a veces repite el número de destino. No se reintenta: contestar() suelta la ventana y el
+    // próximo mensaje de esa persona vuelve a probar una sola vez.
+    const codigo = codigoDeError(await r.text().catch(() => ""));
+    console.error("kapso-webhook.envio_fallido", { status: r.status, codigo });
     return false;
   }
   return false;

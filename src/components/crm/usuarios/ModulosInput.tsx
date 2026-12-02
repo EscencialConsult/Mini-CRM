@@ -10,6 +10,7 @@ import {
   type Modulo,
 } from "../domain/modulos";
 import type { Rol } from "../domain/types";
+import { PermisoDifusiones } from "./PermisoDifusiones";
 
 const Titulo = () => <legend className="text-sm font-medium">Módulos</legend>;
 
@@ -32,10 +33,20 @@ export const ModulosInput = ({ disponibles, plan }: ModulosInputProps) => {
   // El administrador ya tiene todo lo del plan salvo los extras (asistente):
   // esos se le ceden como a cualquiera.
   const esAdministrador = !plan && rol === "administrador";
+  // En el perfil de una persona, las difusiones van en su propio bloque (no entre las casillas)
   const ofrecidos = MODULOS.filter(
     (modulo) =>
+      (plan || modulo.id !== "difusiones") &&
       (!disponibles || disponibles.includes(modulo.id)) &&
       (!esAdministrador || MODULOS_OPCIONALES.includes(modulo.id)),
+  );
+  const permisoDifusiones = !plan && (
+    <PermisoDifusiones
+      esAdministrador={esAdministrador}
+      cuentaLoTiene={!disponibles || disponibles.includes("difusiones")}
+      habilitado={elegidos.includes("difusiones")}
+      alCambiar={(habilitado) => alternar("difusiones", habilitado)}
+    />
   );
 
   // Siempre en el orden del menú, sin repetidos. Un complemento (Asistente:
@@ -58,6 +69,7 @@ export const ModulosInput = ({ disponibles, plan }: ModulosInputProps) => {
           El administrador tiene acceso a todo lo que incluye la cuenta,
           Usuarios incluido.
         </p>
+        {permisoDifusiones}
       </fieldset>
     );
   }
@@ -97,6 +109,7 @@ export const ModulosInput = ({ disponibles, plan }: ModulosInputProps) => {
           );
         })}
       </div>
+      {permisoDifusiones}
       {elegidos.length === 0 && (
         <p role="status" className="text-sm text-destructive">
           {plan

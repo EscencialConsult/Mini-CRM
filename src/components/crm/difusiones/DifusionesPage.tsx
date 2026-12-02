@@ -17,6 +17,7 @@ import {
   textoMotivoCorte,
 } from "./logica";
 import { NuevaDifusionDialog } from "./NuevaDifusionDialog";
+import { PanelRitmo } from "./RitmoEnvios";
 import { useDifusionApi, type Difusion } from "./useDifusiones";
 
 /** Cada cuánto se consulta a Kapso cómo va una difusión que se está enviando. */
@@ -268,7 +269,12 @@ export const DifusionesPage = () => {
         resource="difusiones"
         titulo="Difusiones"
         sort={{ field: "creada_en", order: "DESC" }}
-        encabezado={total === 0 ? <PasosIniciales /> : undefined}
+        encabezado={
+          <>
+            {total === 0 && <PasosIniciales />}
+            <PanelRitmo />
+          </>
+        }
         acciones={
           <Button className="min-h-10" onClick={() => setNueva(true)}>
             <Plus />

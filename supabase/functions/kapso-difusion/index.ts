@@ -9,6 +9,11 @@
 //          (con `simular: true` no manda nada: devuelve a cuántos saldría, por qué se excluye al resto y muestras)
 //   POST { accion: "estado",  id }   → métricas de la difusión (id = el de la tabla `difusiones`)
 //   POST { accion: "detener", id }   → corta el envío (los pendientes quedan sin enviar; no se puede reanudar)
+//   POST { accion: "estado_envios" } → { data: EstadoEnvios } (difusion.ts): próxima hora disponible y tope diario
+//
+// Ritmo (para que Meta no castigue el número): una difusión cada KAPSO_DIFUSION_INTERVALO_MIN por cuenta. Antes
+// de eso «enviar» responde 429 { code: "too_soon", message, disponible_en }. Dos envíos simultáneos no pasan los
+// dos: el turno se reserva con una inserción atómica en `kapso_entregas` (ver claveDeTurno en difusion.ts).
 //
 // La cuenta, el número de envío y la lista de destinatarios NUNCA salen del pedido sin verificarse:
 //   - la cuenta es la del JWT; los clientes se leen filtrados por esa cuenta (la clave de servicio no pasa por RLS);
@@ -19,25 +24,35 @@
 //   KAPSO_API_KEY            obligatorio (el mismo de kapso-webhook; no va en el chat ni en archivos)
 //   KAPSO_PLATFORM_URL       opcional, por defecto https://api.kapso.ai/platform/v1
 //   KAPSO_API_URL            opcional, por defecto https://api.kapso.ai/meta/whatsapp/v24.0 (plantillas; el mismo que usa kapso-webhook)
-//   KAPSO_DIFUSION_MAX       opcional, tope de destinatarios por envío (por defecto 500)
-//   KAPSO_DIFUSION_MAX_DIA   opcional, tope por cuenta cada 24 h (por defecto 1000)
+//   KAPSO_DIFUSION_MAX       opcional, tope de destinatarios por envío (por defecto 50)
+//   KAPSO_DIFUSION_MAX_DIA   opcional, tope de mensajes por cuenta cada 24 h (por defecto 250: el TIER_250 de Meta)
+//   KAPSO_DIFUSION_INTERVALO_MIN  opcional, minutos entre difusiones de una cuenta (por defecto 15, máximo 1440)
 //
 // Despliegue (NO hecho; lo decide Pedro): npx supabase functions deploy kapso-difusion --use-api
 // (con verificación de JWT: acá sí llega un token de usuario).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
+  bloqueoDeEnvio,
+  claveDeTurno,
   type ClienteDifusion,
-  consumoDiario,
+  type EstadoEnvios,
+  estadoEnvios,
+  type FilaRitmo,
   contarConConsentimiento,
   contarMotivos,
   denegacionDifusiones,
+  esErrorDeAdministrador,
   esResultadoIncierto,
   resolverEstado,
   telefonosDeBaja,
+  traducirErrorKapso,
+  codigoDeErrorKapso,
   ETIQUETA_ACEPTA,
   ETIQUETA_BAJA,
   leerParametros,
+  MENSAJE_TURNO_OCUPADO,
+  disponibleTrasTurnoOcupado,
   muestrasDeMensajes,
   normalizarNombre,
   ordenarPlantillas,
@@ -64,6 +79,8 @@ class HttpError extends Error {
     readonly status: number,
     message: string,
     readonly code: string,
+    /** Campos extra del cuerpo de error (p. ej. `disponible_en` de too_soon). */
+    readonly extra: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -77,7 +94,8 @@ const respond = (status: number, body: unknown) =>
 
 // Mismo contrato que las funciones `users` y `cuentas`: éxito → { data }, error → { message, code }
 const responderOk = (data: unknown) => respond(200, { data });
-const responderError = (status: number, message: string, code: string) => respond(status, { message, code });
+const responderError = (status: number, message: string, code: string, extra: Record<string, unknown> = {}) =>
+  respond(status, { ...extra, message, code });
 
 const texto = (valor: unknown) => (typeof valor === "string" ? valor.trim() : "");
 const entero = (valor: unknown, porDefecto: number) => {
@@ -169,7 +187,7 @@ const kapso = async (metodo: string, ruta: string, cuerpo?: unknown, api: "platf
     bruto = await r.text();
   } catch {
     console.error("kapso-difusion.kapso_red", { metodo, api });
-    throw new HttpError(502, "No se pudo conectar con Kapso", "kapso_network");
+    throw new HttpError(502, "No se pudo conectar con Kapso. Probá de nuevo en unos minutos", "kapso_network");
   }
   let json: Record<string, unknown> = {};
   try {
@@ -178,21 +196,10 @@ const kapso = async (metodo: string, ruta: string, cuerpo?: unknown, api: "platf
     // respuesta no JSON: queda solo en el registro
   }
   if (!r.ok) {
-    // Sin el cuerpo de la respuesta: Kapso/Meta pueden repetir en él el teléfono del destinatario
-    const codigo = (json.error as { code?: unknown } | undefined)?.code;
-    console.error("kapso-difusion.kapso_error", {
-      metodo,
-      api,
-      status: r.status,
-      codigo: typeof codigo === "string" || typeof codigo === "number" ? codigo : undefined,
-    });
-    const mensaje =
-      r.status === 401 ? "Kapso rechazó la clave de API"
-      : r.status === 404 ? "Kapso no encontró el número o la plantilla"
-      : r.status === 422 ? "Kapso rechazó los datos (¿plantilla sin aprobar o número de prueba?)"
-      : r.status === 429 ? "Kapso pidió esperar un minuto (límite de pedidos)"
-      : "Kapso no pudo completar el pedido";
-    throw new HttpError(502, mensaje, `kapso_${r.status}`);
+    // Solo el código (Kapso o Meta), nunca el texto: puede repetir el teléfono del destinatario
+    const error = traducirErrorKapso(r.status, json);
+    console.error("kapso-difusion.kapso_error", { metodo, api, status: r.status, codigo: codigoDeErrorKapso(json) });
+    throw new HttpError(error.status, error.message, error.code);
   }
   return json;
 };
@@ -283,6 +290,72 @@ const difusionDeLaCuenta = async (cuentaId: number, id: unknown) => {
   return data;
 };
 
+// ---- Ritmo de envío ---------------------------------------------------------------------------
+
+const configRitmo = () => ({
+  intervaloMin: Math.min(entero(Deno.env.get("KAPSO_DIFUSION_INTERVALO_MIN"), 15), 1440),
+  maximoDia: entero(Deno.env.get("KAPSO_DIFUSION_MAX_DIA"), 250),
+  maximoEnvio: entero(Deno.env.get("KAPSO_DIFUSION_MAX"), 50),
+});
+
+/**
+ * Difusiones de las últimas 24 h de la cuenta (alcanzan para el intervalo, que tiene un máximo de 24 h, y para
+ * el tope diario) y la id de la última difusión registrada, de cualquier fecha (para la clave del turno).
+ */
+const leerRitmo = async (cuentaId: number) => {
+  const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const [recientes, ultima] = await Promise.all([
+    admin
+      .from("difusiones")
+      .select("creada_en, estado, iniciada_en, total_agregados, total_pedidos, total_excluidos")
+      .eq("cuenta_id", cuentaId)
+      .gte("creada_en", desde),
+    admin.from("difusiones").select("id").eq("cuenta_id", cuentaId).order("id", { ascending: false }).limit(1),
+  ]);
+  if (recientes.error || ultima.error) {
+    throw new HttpError(500, "No se pudo verificar cuándo se puede enviar", "limit_check_failed");
+  }
+  const ultimaId = ((ultima.data ?? []) as { id: number }[])[0]?.id ?? null;
+  return { filas: (recientes.data ?? []) as FilaRitmo[], ultimaId };
+};
+
+const estadoDeEnvios = async (actor: Actor): Promise<EstadoEnvios> =>
+  estadoEnvios((await leerRitmo(actor.cuenta_id)).filas, configRitmo(), new Date());
+
+/** Una reserva sin difusión registrada después de esto es de un envío que murió a mitad de camino. */
+const TURNO_VENCIDO_MS = 5 * 60 * 1000;
+
+/**
+ * Reserva atómica del turno de envío de la cuenta (true = este pedido sigue). Si la clave quedó tomada por un
+ * envío que murió antes de registrar su difusión (más de 5 min), se libera y se intenta una vez más.
+ */
+const reservarTurno = async (clave: string, cuentaId: number): Promise<boolean> => {
+  const registrar = async () => {
+    const { data, error } = await admin.rpc("kapso_entrega_registrar", {
+      p_clave: clave,
+      p_evento: "difusion_turno",
+      p_cuenta: cuentaId,
+    });
+    if (error) throw new HttpError(500, "No se pudo reservar el turno de envío", "turn_failed");
+    return data === true;
+  };
+  if (await registrar()) return true;
+  const { data: liberadas, error } = await admin
+    .from("kapso_entregas")
+    .delete()
+    .eq("idempotency_key", clave)
+    .lt("recibida_en", new Date(Date.now() - TURNO_VENCIDO_MS).toISOString())
+    .select("idempotency_key");
+  if (error || !(liberadas ?? []).length) return false;
+  return await registrar();
+};
+
+/** Devuelve el turno cuando el envío se cayó antes de registrar la difusión (no salió nada). */
+const liberarTurno = async (clave: string) => {
+  const { error } = await admin.from("kapso_entregas").delete().eq("idempotency_key", clave);
+  if (error) console.error("kapso-difusion.turno_no_liberado", { codigo: error.code ?? null });
+};
+
 // ---- Plantillas -------------------------------------------------------------------------------
 
 /**
@@ -322,8 +395,8 @@ const plantillas = async (actor: Actor, body: Record<string, unknown>) => {
 };
 
 const enviar = async (actor: Actor, body: Record<string, unknown>) => {
-  const maximo = entero(Deno.env.get("KAPSO_DIFUSION_MAX"), 500);
-  const maximoDia = entero(Deno.env.get("KAPSO_DIFUSION_MAX_DIA"), 1000);
+  const config = configRitmo();
+  const maximo = config.maximoEnvio;
   const nombre = texto(body.nombre).slice(0, 80);
   const plantillaId = texto(body.plantilla_id);
   const simular = body.simular === true;
@@ -339,7 +412,11 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
   }
   // No se recorta en silencio: quien manda tiene que saber que no salió todo
   if (ids.length > maximo) {
-    throw new HttpError(400, `Hasta ${maximo} destinatarios por envío (pediste ${ids.length}). Mandalo en tandas`, "too_many");
+    throw new HttpError(
+      400,
+      `Para cuidar el número, cada difusión llega a ${maximo} personas como máximo (elegiste ${ids.length}). Mandala en tandas`,
+      "too_many",
+    );
   }
   const leidos = leerParametros(body.parametros);
   if ("error" in leidos) throw new HttpError(400, leidos.error, "invalid_params");
@@ -357,7 +434,9 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
   try {
     plantilla = (await plantillasDelNumero(numero.kapso_numero_id)).find((p) => p.id === plantillaId) ?? null;
   } catch (e) {
-    if (!simular || !(e instanceof HttpError)) throw e;
+    // El simulacro sigue sin el cuerpo de muestra si Kapso falla, salvo que sea algo que tiene que resolver el
+    // administrador (facturación, clave, permisos): eso se muestra igual que en el envío real
+    if (!simular || !(e instanceof HttpError) || esErrorDeAdministrador(e.code)) throw e;
     listada = false;
   }
   if (listada && !plantilla) {
@@ -384,8 +463,17 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
   const resumen = { pedidos: new Set(ids).size, a_enviar: destinatarios.length, excluidos: contarMotivos(excluidos) };
 
   if (simular) {
+    // No reserva nada: solo avisa si el envío real se frenaría ahora (intervalo o tope diario)
+    let envio: EstadoEnvios | null = null;
+    try {
+      envio = estadoEnvios((await leerRitmo(actor.cuenta_id)).filas, config, new Date());
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+    }
     return {
       simulacion: true,
+      envio,
+      bloqueo: envio ? bloqueoDeEnvio(envio, destinatarios.length) : null,
       ...resumen,
       con_consentimiento: contarConConsentimiento(clientes, etiquetas.acepta),
       detalle_excluidos: excluidos,
@@ -396,19 +484,12 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
   if (!plantilla) throw new HttpError(409, "No se pudo verificar la plantilla", "template_unverified");
   if (!destinatarios.length) throw new HttpError(409, "Ningún cliente cumple las condiciones para recibir la difusión", "nobody");
 
-  // Tope diario por cuenta. Lo que Kapso todavía no confirmó (envío en curso o que quedó sin agregar) cuenta
-  // por lo que se iba a mandar. No es atómico: dos envíos que lleguen en el mismo instante pueden pasarse
-  // un poco del tope (ver DIFUSION.md).
-  const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const { data: recientes, error: errorTope } = await admin
-    .from("difusiones")
-    .select("total_agregados, total_pedidos, total_excluidos")
-    .eq("cuenta_id", actor.cuenta_id)
-    .gte("creada_en", desde);
-  if (errorTope) throw new HttpError(500, "No se pudo verificar el tope diario", "limit_check_failed");
-  const yaEnviados = consumoDiario(recientes ?? []);
-  if (yaEnviados + destinatarios.length > maximoDia) {
-    throw new HttpError(429, `Tope de ${maximoDia} mensajes cada 24 h por cuenta (ya van ${yaEnviados})`, "daily_limit");
+  // Intervalo entre difusiones y tope diario (lo que Kapso todavía no confirmó cuenta por lo que se iba a mandar)
+  const ritmo = await leerRitmo(actor.cuenta_id);
+  const bloqueo = bloqueoDeEnvio(estadoEnvios(ritmo.filas, config, new Date()), destinatarios.length);
+  if (bloqueo) {
+    const { code, message, ...extra } = bloqueo;
+    throw new HttpError(429, message, code, extra);
   }
 
   // Doble clic o reintento apurado: si la cuenta ya tiene una difusión con esta plantilla recién creada o
@@ -431,115 +512,136 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
     );
   }
 
-  // 1) Broadcast en borrador (todavía no se manda nada)
-  const creada = await kapso("POST", "/whatsapp/broadcasts", {
-    whatsapp_broadcast: { name: nombre, phone_number_id: numero.kapso_numero_id, whatsapp_template_id: plantilla.id },
-  }).catch((e: unknown) => {
-    // Un borrador sin enviar no manda nada por sí solo: si no figura en el historial, se puede reintentar
-    if (e instanceof HttpError && esResultadoIncierto(e.code)) {
-      throw new HttpError(
-        502,
-        "No se pudo confirmar si Kapso creó la difusión. Revisá el historial de difusiones: si no figura, podés reintentar",
-        "result_unknown",
-      );
-    }
-    throw e;
-  });
-  const broadcastId = (creada.data as { id?: string } | undefined)?.id;
-  if (!broadcastId) throw new HttpError(502, "Kapso no devolvió el id de la difusión", "kapso_no_id");
-
-  // 2) Se anota ya: si algo falla después, queda constancia de qué se intentó
-  const { data: fila, error: errorFila } = await admin
-    .from("difusiones")
-    .insert({
-      cuenta_id: actor.cuenta_id,
-      usuario_id: actor.id,
-      nombre,
-      kapso_broadcast_id: broadcastId,
-      plantilla_id: plantilla.id,
-      plantilla_nombre: plantilla.nombre,
-      whatsapp_numero_id: numero.id,
-      estado: "borrador",
-      total_pedidos: resumen.pedidos,
-      total_excluidos: excluidos.length,
-      excluidos: contarMotivos(excluidos),
-    })
-    .select("id")
-    .single<{ id: number }>();
-  if (errorFila || !fila) {
-    console.error("kapso-difusion.registro_fallido", { broadcastId, codigo: errorFila?.code });
-    // Sin registro no se envía (no se podría consultar ni detener desde el CRM)
-    throw new HttpError(500, "No se pudo registrar la difusión; no se envió nada", "log_failed");
-  }
-  const marcar = (cambios: Record<string, unknown>) =>
-    admin.from("difusiones").update(cambios).eq("id", fila.id).then(({ error }: { error: { code?: string } | null }) => {
-      if (error) console.error("kapso-difusion.actualizar_fallido", { id: fila.id, codigo: error.code });
+  // Turno: de dos envíos simultáneos de la cuenta pasa uno solo (el otro ve too_soon). Atómico en la base, así
+  // que también cierra la carrera del tope diario.
+  const turno = claveDeTurno(actor.cuenta_id, ritmo.ultimaId);
+  if (!(await reservarTurno(turno, actor.cuenta_id))) {
+    throw new HttpError(429, MENSAJE_TURNO_OCUPADO, "too_soon", {
+      disponible_en: disponibleTrasTurnoOcupado(new Date()).toISOString(),
     });
-
+  }
+  // Hasta que la difusión quede registrada, cualquier error devuelve el turno (no salió nada)
+  let registrada = false;
   try {
-    // 3) Destinatarios (Kapso acepta hasta 1000 por pedido; el tope por envío es menor, pero se parte igual)
-    let agregados = 0;
-    const erroresKapso: string[] = [];
-    for (let i = 0; i < destinatarios.length; i += 1000) {
-      const lote = destinatarios.slice(i, i + 1000);
-      const r = await kapso("POST", `/whatsapp/broadcasts/${broadcastId}/recipients`, {
-        whatsapp_broadcast: {
-          recipients: lote.map(({ phone_number, components }) => (components.length ? { phone_number, components } : { phone_number })),
-        },
-      });
-      const d = r.data as { added?: number; errors?: string[] } | undefined;
-      agregados += d?.added ?? 0;
-      erroresKapso.push(...(d?.errors ?? []));
-    }
-    if (agregados === 0) {
-      await marcar({ estado: "fallida", total_agregados: 0, error: "Kapso no aceptó ningún destinatario" });
-      throw new HttpError(422, "Kapso no aceptó ningún destinatario (revisá la plantilla y sus variables)", "none_added");
-    }
-    // Ya está confirmado lo que Kapso aceptó: cuenta para el tope aunque el envío falle después
-    await marcar({ total_agregados: agregados });
-
-    // Constancia por cliente: qué número se mandó y con qué variables
-    const { error: errorDest } = await admin.from("difusion_destinatarios").insert(
-      destinatarios.map((d) => ({
-        difusion_id: fila.id,
-        cuenta_id: actor.cuenta_id,
-        cliente_id: d.cliente_id,
-        telefono: d.phone_number,
-        parametros: d.components[0]?.parameters ?? [],
-      })),
-    );
-    if (errorDest) console.error("kapso-difusion.destinatarios_no_registrados", { id: fila.id, codigo: errorDest.code });
-
-    // 4) Recién ahora se dispara
-    try {
-      await kapso("POST", `/whatsapp/broadcasts/${broadcastId}/send`);
-    } catch (e) {
+    // 1) Broadcast en borrador (todavía no se manda nada)
+    const creada = await kapso("POST", "/whatsapp/broadcasts", {
+      whatsapp_broadcast: { name: nombre, phone_number_id: numero.kapso_numero_id, whatsapp_template_id: plantilla.id },
+    }).catch((e: unknown) => {
+      // Un borrador sin enviar no manda nada por sí solo: si no figura en el historial, se puede reintentar
       if (e instanceof HttpError && esResultadoIncierto(e.code)) {
-        // Kapso pudo haber empezado a enviar: queda «enviando» (el seguimiento consulta el estado real) y no se reintenta solo
-        await marcar({ estado: "enviando", iniciada_en: new Date().toISOString(), error: "No se pudo confirmar el inicio del envío" });
         throw new HttpError(
           502,
-          "No se pudo confirmar si el envío empezó. Revisá el historial de difusiones antes de reintentar: puede que los mensajes ya estén saliendo",
+          "No se pudo confirmar si Kapso creó la difusión. Revisá el historial de difusiones: si no figura, podés reintentar",
           "result_unknown",
         );
       }
       throw e;
-    }
-    await marcar({ estado: "enviando", iniciada_en: new Date().toISOString() });
+    });
+    const broadcastId = (creada.data as { id?: string } | undefined)?.id;
+    if (!broadcastId) throw new HttpError(502, "Kapso no confirmó la difusión. Revisá el historial antes de reintentar", "kapso_no_id");
 
-    return {
-      id: fila.id,
-      estado: "enviando",
-      ...resumen,
-      agregados,
-      // Sin el texto de Kapso: puede traer teléfonos. La UI muestra cuántos fueron rechazados.
-      rechazados_por_kapso: erroresKapso.length,
-    };
-  } catch (e) {
-    // Quedó en borrador en Kapso (o a medias): no se reintenta solo, para no duplicar mensajes
-    if (!(e instanceof HttpError && (e.code === "none_added" || e.code === "result_unknown"))) {
-      await marcar({ estado: "fallida", error: e instanceof HttpError ? `${e.code}: ${e.message}`.slice(0, 500) : "error inesperado" });
+    // 2) Se anota ya: si algo falla después, queda constancia de qué se intentó
+    const { data: fila, error: errorFila } = await admin
+      .from("difusiones")
+      .insert({
+        cuenta_id: actor.cuenta_id,
+        usuario_id: actor.id,
+        nombre,
+        kapso_broadcast_id: broadcastId,
+        plantilla_id: plantilla.id,
+        plantilla_nombre: plantilla.nombre,
+        whatsapp_numero_id: numero.id,
+        estado: "borrador",
+        total_pedidos: resumen.pedidos,
+        total_excluidos: excluidos.length,
+        excluidos: contarMotivos(excluidos),
+      })
+      .select("id")
+      .single<{ id: number }>();
+    if (errorFila || !fila) {
+      console.error("kapso-difusion.registro_fallido", { broadcastId, codigo: errorFila?.code });
+      // Sin registro no se envía (no se podría consultar ni detener desde el CRM)
+      throw new HttpError(500, "No se pudo registrar la difusión; no se envió nada", "log_failed");
     }
+    registrada = true;
+    const marcar = (cambios: Record<string, unknown>) =>
+      admin.from("difusiones").update(cambios).eq("id", fila.id).then(({ error }: { error: { code?: string } | null }) => {
+        if (error) console.error("kapso-difusion.actualizar_fallido", { id: fila.id, codigo: error.code });
+      });
+
+    try {
+      // 3) Destinatarios (Kapso acepta hasta 1000 por pedido; el tope por envío es menor, pero se parte igual)
+      let agregados = 0;
+      const erroresKapso: string[] = [];
+      for (let i = 0; i < destinatarios.length; i += 1000) {
+        const lote = destinatarios.slice(i, i + 1000);
+        const r = await kapso("POST", `/whatsapp/broadcasts/${broadcastId}/recipients`, {
+          whatsapp_broadcast: {
+            recipients: lote.map(({ phone_number, components }) => (components.length ? { phone_number, components } : { phone_number })),
+          },
+        });
+        const d = r.data as { added?: number; errors?: string[] } | undefined;
+        agregados += d?.added ?? 0;
+        erroresKapso.push(...(d?.errors ?? []));
+      }
+      if (agregados === 0) {
+        await marcar({ estado: "fallida", total_agregados: 0, error: "Kapso no aceptó ningún destinatario" });
+        throw new HttpError(422, "Kapso no aceptó ningún destinatario (revisá la plantilla y sus variables)", "none_added");
+      }
+      // Ya está confirmado lo que Kapso aceptó: cuenta para el tope aunque el envío falle después
+      await marcar({ total_agregados: agregados });
+
+      // Constancia por cliente: qué número se mandó y con qué variables
+      const { error: errorDest } = await admin.from("difusion_destinatarios").insert(
+        destinatarios.map((d) => ({
+          difusion_id: fila.id,
+          cuenta_id: actor.cuenta_id,
+          cliente_id: d.cliente_id,
+          telefono: d.phone_number,
+          parametros: d.components[0]?.parameters ?? [],
+        })),
+      );
+      if (errorDest) console.error("kapso-difusion.destinatarios_no_registrados", { id: fila.id, codigo: errorDest.code });
+
+      // 4) Recién ahora se dispara
+      try {
+        await kapso("POST", `/whatsapp/broadcasts/${broadcastId}/send`);
+      } catch (e) {
+        if (e instanceof HttpError && esResultadoIncierto(e.code)) {
+          // Kapso pudo haber empezado a enviar: queda «enviando» (el seguimiento consulta el estado real) y no se reintenta solo
+          await marcar({ estado: "enviando", iniciada_en: new Date().toISOString(), error: "No se pudo confirmar el inicio del envío" });
+          throw new HttpError(
+            502,
+            "No se pudo confirmar si el envío empezó. Revisá el historial de difusiones antes de reintentar: puede que los mensajes ya estén saliendo",
+            "result_unknown",
+          );
+        }
+        throw e;
+      }
+      await marcar({ estado: "enviando", iniciada_en: new Date().toISOString() });
+
+      return {
+        id: fila.id,
+        estado: "enviando",
+        ...resumen,
+        agregados,
+        // Sin el texto de Kapso: puede traer teléfonos. La UI muestra cuántos fueron rechazados.
+        rechazados_por_kapso: erroresKapso.length,
+      };
+    } catch (e) {
+      // Quedó en borrador en Kapso (o a medias): no se reintenta solo, para no duplicar mensajes
+      if (!(e instanceof HttpError && (e.code === "none_added" || e.code === "result_unknown"))) {
+        await marcar({
+          estado: "fallida",
+          // Error definitivo: el envío no se disparó, así que no consumió nada del tope diario
+          ...(e instanceof HttpError && esResultadoIncierto(e.code) ? {} : { total_agregados: 0 }),
+          error: e instanceof HttpError ? `${e.code}: ${e.message}`.slice(0, 500) : "error inesperado",
+        });
+      }
+      throw e;
+    }
+  } catch (e) {
+    if (!registrada) await liberarTurno(turno);
     throw e;
   }
 };
@@ -604,11 +706,13 @@ Deno.serve(async (req) => {
         return responderOk(await estado(actor, body));
       case "detener":
         return responderOk(await detener(actor, body));
+      case "estado_envios":
+        return responderOk(await estadoDeEnvios(actor));
       default:
         throw new HttpError(400, "Acción desconocida", "invalid_action");
     }
   } catch (e) {
-    if (e instanceof HttpError) return responderError(e.status, e.message, e.code);
+    if (e instanceof HttpError) return responderError(e.status, e.message, e.code, e.extra);
     console.error("kapso-difusion.error", e instanceof Error ? e.name : "desconocido");
     return responderError(500, "Error interno", "internal");
   }

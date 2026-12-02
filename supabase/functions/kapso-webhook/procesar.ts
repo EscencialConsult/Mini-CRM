@@ -183,3 +183,26 @@ export const contestar = async (
     await enviarConVentana(deps, `respuesta:${p.cuentaId}:${ultimo.telefono}`, p, respuesta.texto);
   }
 };
+
+/**
+ * El código de un error de Kapso o Meta para el registro, solo si tiene forma de código (nunca el texto, que
+ * puede repetir el teléfono). Kapso: `{ error: "texto", code: "waba_access_lost" }`; Meta: `{ error: { code: 131047 } }`.
+ */
+/** Forma de código: un número de hasta 7 dígitos o un texto con al menos una letra y sin 8 dígitos seguidos (nunca un teléfono). */
+const FORMA_DE_CODIGO = /^(?:\d{1,7}|(?=[\w.-]*[A-Za-z])(?![\w.-]*\d{8})[\w.-]{1,64})$/;
+export const codigoDeError = (bruto: string): string | undefined => {
+  let cuerpo: unknown;
+  try {
+    cuerpo = JSON.parse(bruto);
+  } catch {
+    return undefined;
+  }
+  if (!cuerpo || typeof cuerpo !== "object") return undefined;
+  const c = cuerpo as { code?: unknown; error?: unknown };
+  const anidado = c.error && typeof c.error === "object" ? (c.error as { code?: unknown }).code : undefined;
+  for (const v of [c.code, anidado]) {
+    const texto = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v.trim() : "";
+    if (FORMA_DE_CODIGO.test(texto)) return texto;
+  }
+  return undefined;
+};

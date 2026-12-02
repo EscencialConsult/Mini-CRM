@@ -5,6 +5,8 @@ import {
   armarMensaje, consumoDiario, denegacionDifusiones, esResultadoIncierto, contarConConsentimiento, estadoLocal, leerParametros, muestrasDeMensajes,
   normalizarNombre, ordenarPlantillas, resumirPlantilla, seleccionarDestinatarios, telefonoParaKapso,
   validarParametrosDePlantilla, variablesDeTexto, resolverEstado, telefonosDeBaja,
+  bloqueoDeEnvio, claveDeTurno, codigoDeErrorKapso, esErrorDeAdministrador, estadoEnvios, horaArgentina, mensajeEspera,
+  ocupaIntervalo, proximaDisponible, traducirErrorKapso, MENSAJE_TURNO_OCUPADO, disponibleTrasTurnoOcupado,
 } from "./difusion.ts";
 
 const ACEPTA = 1;
@@ -236,6 +238,157 @@ assert.equal(consumoDiario([{ total_agregados: 20, total_pedidos: 1, total_exclu
   assert.deepEqual(resolverEstado({ estado: "enviando", terminada_en: null }, "failed", AHORA).cambios, { estado: "fallida", terminada_en: AHORA });
   assert.deepEqual(resolverEstado({ estado: "fallida", terminada_en: ya }, "failed", AHORA).cambios, { estado: "fallida" });
   assert.equal(resolverEstado({ estado: "enviando", terminada_en: null }, "stopped", AHORA).estado, "detenida");
+}
+
+
+// ---- Ritmo de envío: intervalo de 15 min y tope diario ----
+{
+  const CFG = { intervaloMin: 15, maximoDia: 250, maximoEnvio: 50 };
+  const fila = (creada_en, extra = {}) => ({
+    creada_en, estado: "enviando", iniciada_en: creada_en, total_agregados: 10, total_pedidos: 10, total_excluidos: 0, ...extra,
+  });
+  // 15:00 UTC = 12:00 en Argentina
+  const ahora = new Date("2026-12-02T15:00:00.000Z");
+
+  // Sin difusiones: se puede ya
+  assert.equal(proximaDisponible([], 15, ahora), null);
+  // Hace 5 min: la próxima a los 15 de la última (12:10 en Argentina)
+  let p = proximaDisponible([fila("2026-12-02T14:55:00.000Z")], 15, ahora);
+  assert.equal(p.toISOString(), "2026-12-02T15:10:00.000Z");
+  assert.equal(horaArgentina(p), "12:10");
+  // Borde exacto: a los 15 min justos ya se puede; un milisegundo antes, no
+  assert.equal(proximaDisponible([fila("2026-12-02T14:45:00.000Z")], 15, ahora), null);
+  p = proximaDisponible([fila("2026-12-02T14:45:00.001Z")], 15, ahora);
+  assert.equal(p.toISOString(), "2026-12-02T15:01:00.000Z", "se redondea al minuto siguiente: a esa hora tiene que andar");
+  // Toma la última, sin importar el orden, y acepta el formato de Postgres (microsegundos y +00:00)
+  p = proximaDisponible([fila("2026-12-02T14:40:00+00:00"), fila("2026-12-02T14:52:30.123456+00:00")], 15, ahora);
+  assert.equal(p.toISOString(), "2026-12-02T15:08:00.000Z");
+  // Las fallidas o detenidas que nunca salieron no ocupan el intervalo; borrador y enviando sí
+  assert.equal(ocupaIntervalo({ estado: "fallida", iniciada_en: null }), false);
+  assert.equal(ocupaIntervalo({ estado: "detenida", iniciada_en: null }), false);
+  assert.equal(ocupaIntervalo({ estado: "fallida", iniciada_en: "2026-12-02T14:58:00Z" }), true, "falló después de salir");
+  assert.equal(ocupaIntervalo({ estado: "borrador", iniciada_en: null }), true);
+  assert.equal(ocupaIntervalo({ estado: "completada", iniciada_en: "2026-12-02T14:58:00Z" }), true);
+  assert.equal(proximaDisponible([fila("2026-12-02T14:58:00Z", { estado: "fallida", iniciada_en: null })], 15, ahora), null);
+  // Intervalo apagado o inválido: nunca frena
+  assert.equal(proximaDisponible([fila("2026-12-02T14:59:00Z")], 0, ahora), null);
+
+  // Mensaje para quien envía
+  assert.equal(
+    mensajeEspera(15, new Date("2026-12-02T15:10:00Z"), ahora),
+    "Para cuidar el número, se manda una difusión cada 15 minutos. La próxima se puede enviar a las 12:10.",
+  );
+  // Pasada la medianoche de Argentina se agrega el día (02:50 UTC del 3 = 23:50 del 2 en Argentina)
+  assert.equal(
+    mensajeEspera(15, new Date("2026-12-03T03:05:00Z"), new Date("2026-12-03T02:50:00Z")),
+    "Para cuidar el número, se manda una difusión cada 15 minutos. La próxima se puede enviar a las 00:05 del 03/12.",
+  );
+  assert.match(mensajeEspera(1, new Date("2026-12-02T15:01:00Z"), ahora), /cada 1 minuto\./);
+
+  // estado_envios y bloqueo (lo que usa también el simulacro)
+  const filas = [fila("2026-12-02T14:55:00Z", { total_agregados: 40 }), fila("2026-12-02T03:00:00Z", { total_agregados: 200 })];
+  const e = estadoEnvios(filas, CFG, ahora);
+  assert.deepEqual(e, {
+    intervalo_min: 15,
+    proxima_disponible_en: "2026-12-02T15:10:00.000Z",
+    mensaje_espera: "Para cuidar el número, se manda una difusión cada 15 minutos. La próxima se puede enviar a las 12:10.",
+    tope_por_envio: 50,
+    tope_diario: 250,
+    usados_24h: 240,
+    restantes_24h: 10,
+  });
+  assert.deepEqual(bloqueoDeEnvio(e, 5), { code: "too_soon", message: e.mensaje_espera, disponible_en: "2026-12-02T15:10:00.000Z" });
+  // Pasado el intervalo, el tope diario: 10 entran, 11 no
+  const libre = estadoEnvios(filas, CFG, new Date("2026-12-02T15:10:00Z"));
+  assert.equal(libre.proxima_disponible_en, null);
+  assert.equal(bloqueoDeEnvio(libre, 10), null);
+  const tope = bloqueoDeEnvio(libre, 11);
+  assert.equal(tope.code, "daily_limit");
+  assert.match(tope.message, /hasta 250 mensajes cada 24 horas.*quedan 10/);
+  // Los restantes nunca son negativos
+  assert.equal(estadoEnvios([fila("2026-12-02T03:00:00Z", { total_agregados: 300 })], CFG, ahora).restantes_24h, 0);
+
+  // Clave del turno: cambia con cada difusión registrada
+  assert.equal(claveDeTurno(7, null), "difusion_turno:7:0");
+  assert.equal(claveDeTurno(7, 42), "difusion_turno:7:42");
+}
+
+// ---- Errores de Kapso: siempre una frase entendible ----
+{
+  const facturacion = traducirErrorKapso(402, {
+    error: "Paid WhatsApp sends are paused until the billing issue is resolved",
+    code: "waba_access_lost",
+  });
+  assert.deepEqual(facturacion, {
+    status: 402,
+    code: "kapso_billing",
+    message: "Kapso tiene pausados los envíos por un problema de facturación. Avisale al administrador.",
+  });
+  assert.equal(esErrorDeAdministrador(facturacion.code), true, "el simulacro no lo oculta");
+  // Sin cuerpo o con otro texto, el 402 sigue siendo facturación
+  assert.equal(traducirErrorKapso(402, {}).code, "kapso_billing");
+  assert.equal(traducirErrorKapso(403, { code: "waba_access_lost" }).code, "kapso_waba_access");
+  // Se conservan los códigos que usan esResultadoIncierto y «detener»
+  assert.equal(traducirErrorKapso(422, {}).code, "kapso_422");
+  assert.equal(esResultadoIncierto(traducirErrorKapso(503, {}).code), true);
+  assert.equal(esResultadoIncierto(traducirErrorKapso(402, {}).code), false, "un 402 no mandó nada: se puede reintentar");
+  assert.equal(esErrorDeAdministrador("kapso_429"), false);
+  // Ningún estado deja el mensaje genérico de antes, y ninguno repite el texto de Kapso
+  for (const status of [400, 401, 402, 403, 404, 409, 410, 418, 422, 429, 500, 502, 504]) {
+    const t = traducirErrorKapso(status, { error: "Recipient +5491122334455 invalid" });
+    assert.ok(!/\+549|Recipient|no pudo completar el pedido/.test(t.message), `${status}: ${t.message}`);
+    assert.ok(t.message.length > 20, `${status}`);
+  }
+  assert.equal(traducirErrorKapso(429, {}).status, 503);
+  // El código para el registro: solo si tiene forma de código
+  assert.equal(codigoDeErrorKapso({ error: { code: 131047, message: "+5491122334455" } }), "131047");
+  assert.equal(codigoDeErrorKapso({ code: "waba_access_lost" }), "waba_access_lost");
+  assert.equal(codigoDeErrorKapso({ error: "texto con +54 9 11" }), undefined);
+  assert.equal(codigoDeErrorKapso(null), undefined);
+}
+
+
+// ---- Revisión: fallidas sin iniciar, turno ocupado, forma de código y 5xx ----
+{
+  // 5 reintentos de 50 con Kapso en 402 (fallidas sin iniciar) no consumen nada del tope
+  const fallida = { estado: "fallida", iniciada_en: null, total_agregados: null, total_pedidos: 50, total_excluidos: 0 };
+  assert.equal(consumoDiario([fallida, fallida, fallida, fallida, fallida]), 0);
+  // Aunque haya quedado con agregados anotados (falló el disparo): no salió nada
+  assert.equal(consumoDiario([{ ...fallida, total_agregados: 40 }]), 0);
+  // Fallida DESPUÉS de iniciarse: salió, cuenta
+  assert.equal(consumoDiario([{ ...fallida, iniciada_en: "2026-12-02T14:00:00Z", total_agregados: 40 }]), 40);
+  // Borrador o enviando sin confirmar: conservador, cuenta lo que se iba a mandar
+  assert.equal(consumoDiario([{ ...fallida, estado: "enviando" }]), 50);
+  assert.equal(consumoDiario([{ ...fallida, estado: "borrador" }]), 50);
+  // Filas sin estado (formato viejo de FilaConsumo): como antes
+  assert.equal(consumoDiario([{ total_agregados: null, total_pedidos: 10, total_excluidos: 3 }]), 7);
+  // En estado_envios, las 5 fallidas dejan el día entero libre
+  const e = estadoEnvios(
+    Array.from({ length: 5 }, () => ({ ...fallida, creada_en: "2026-12-02T14:59:00Z" })),
+    { intervaloMin: 15, maximoDia: 250, maximoEnvio: 50 },
+    new Date("2026-12-02T15:00:00Z"),
+  );
+  assert.equal(e.restantes_24h, 250);
+  assert.equal(e.proxima_disponible_en, null);
+
+  // Turno tomado por otro envío simultáneo: un minuto, no el intervalo entero
+  assert.equal(MENSAJE_TURNO_OCUPADO, "Hay otro envío de la empresa en curso: probá en un minuto");
+  assert.equal(disponibleTrasTurnoOcupado(new Date("2026-12-02T15:00:30.000Z")).toISOString(), "2026-12-02T15:01:30.000Z");
+
+  // Forma de código: números de hasta 7 dígitos o texto con alguna letra; nunca algo con forma de teléfono
+  assert.equal(codigoDeErrorKapso({ code: 1234567 }), "1234567");
+  assert.equal(codigoDeErrorKapso({ code: 12345678 }), undefined);
+  assert.equal(codigoDeErrorKapso({ code: "5491122334455" }), undefined);
+  assert.equal(codigoDeErrorKapso({ error: { code: 5491122334455 } }), undefined);
+  assert.equal(codigoDeErrorKapso({ code: "wa_5491122334455" }), undefined, "texto con letras pero con un teléfono adentro");
+  assert.equal(codigoDeErrorKapso({ code: "rate_limit.v2" }), "rate_limit.v2");
+  assert.equal(codigoDeErrorKapso({ code: "--__" }), undefined, "sin letras ni dígitos no es código");
+
+  // billing/payment en un 5xx sigue siendo incierto; en un 4xx es facturación
+  const cinco = traducirErrorKapso(503, { code: "billing_service_unavailable" });
+  assert.equal(cinco.code, "kapso_503");
+  assert.equal(esResultadoIncierto(cinco.code), true);
+  assert.equal(traducirErrorKapso(403, { code: "payment_required" }).code, "kapso_billing");
 }
 
 console.log("difusion.prueba.mjs: ok");

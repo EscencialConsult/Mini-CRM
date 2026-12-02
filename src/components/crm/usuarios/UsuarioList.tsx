@@ -1,4 +1,4 @@
-import { UserPlus } from "lucide-react";
+import { Megaphone, UserPlus } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,12 @@ const ESTADOS = [
   { id: "false", name: "Inactivos" },
 ];
 
-const columnas: ColumnaLista<Usuario>[] = [
+/** Quién puede mandar difusiones: el administrador (si la cuenta las tiene) o un vendedor a quien se las cedieron. */
+const enviaDifusiones = (usuario: Usuario, cuentaLasTiene: boolean) =>
+  cuentaLasTiene &&
+  (usuario.rol === "administrador" || usuario.modulos.includes("difusiones"));
+
+const crearColumnas = (cuentaLasTiene: boolean): ColumnaLista<Usuario>[] => [
   {
     id: "nombre",
     encabezado: "Usuario",
@@ -28,6 +33,12 @@ const columnas: ColumnaLista<Usuario>[] = [
         <span className="block text-xs font-normal text-muted-foreground">
           {usuario.email}
         </span>
+        {enviaDifusiones(usuario, cuentaLasTiene) && (
+          <span className="mt-1 inline-flex items-center gap-1 text-xs font-normal text-primary">
+            <Megaphone className="size-3.5" aria-hidden />
+            Envía difusiones
+          </span>
+        )}
       </span>
     ),
   },
@@ -101,37 +112,45 @@ const AvisoPlataforma = () => {
   );
 };
 
-export const UsuarioList = () => (
-  <CrmList<Usuario>
-    resource="usuarios"
-    titulo="Usuarios"
-    encabezado={<AvisoPlataforma />}
-    sort={{ field: "nombre", order: "ASC" }}
-    // El "Bot WhatsApp" es un usuario del sistema: no se gestiona desde acá
-    filter={{ sistema: false }}
-    buscar="Buscar por nombre o email"
-    filtros={
-      <>
-        <FilterSelect source="rol" etiqueta="Rol" opciones={ROLES} />
-        <FilterSelect
-          source="activo"
-          etiqueta="Estado"
-          opciones={ESTADOS}
-          convertir={(id) => id === "true"}
-        />
-      </>
-    }
-    acciones={
-      <Button asChild>
-        <Link to="/usuarios/create">
-          <UserPlus />
-          Nuevo usuario
-        </Link>
-      </Button>
-    }
-    columnas={columnas}
-    tituloFila={(usuario) => `${usuario.nombre} ${usuario.apellido}`}
-    hrefDe={(usuario) => `/usuarios/${usuario.id}`}
-    vacio="No hay usuarios."
-  />
-);
+export const UsuarioList = () => {
+  const { identity } = useCrmIdentity();
+  // Sin datos de la cuenta (la plataforma) se toma como que las tiene: el servidor decide al enviar
+  const cuentaLasTiene =
+    identity?.cuenta === undefined ||
+    identity.cuenta.modulos.includes("difusiones");
+  const columnas = crearColumnas(cuentaLasTiene);
+  return (
+    <CrmList<Usuario>
+      resource="usuarios"
+      titulo="Usuarios"
+      encabezado={<AvisoPlataforma />}
+      sort={{ field: "nombre", order: "ASC" }}
+      // El "Bot WhatsApp" es un usuario del sistema: no se gestiona desde acá
+      filter={{ sistema: false }}
+      buscar="Buscar por nombre o email"
+      filtros={
+        <>
+          <FilterSelect source="rol" etiqueta="Rol" opciones={ROLES} />
+          <FilterSelect
+            source="activo"
+            etiqueta="Estado"
+            opciones={ESTADOS}
+            convertir={(id) => id === "true"}
+          />
+        </>
+      }
+      acciones={
+        <Button asChild>
+          <Link to="/usuarios/create">
+            <UserPlus />
+            Nuevo usuario
+          </Link>
+        </Button>
+      }
+      columnas={columnas}
+      tituloFila={(usuario) => `${usuario.nombre} ${usuario.apellido}`}
+      hrefDe={(usuario) => `/usuarios/${usuario.id}`}
+      vacio="No hay usuarios."
+    />
+  );
+};

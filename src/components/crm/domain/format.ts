@@ -22,6 +22,11 @@ const fechaHora = new Intl.DateTimeFormat(LOCALE, {
   hour: "2-digit",
   minute: "2-digit",
 });
+const horaCorta = new Intl.DateTimeFormat(LOCALE, {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 const mesAnio = new Intl.DateTimeFormat(LOCALE, {
   month: "short",
   year: "2-digit",
@@ -60,6 +65,14 @@ export const formatFecha = (valor: string | null | undefined): string =>
 
 export const formatFechaHora = (valor: string | null | undefined): string =>
   valor ? fechaHora.format(aFecha(valor)) : "";
+
+/** «14:35» (hora local). Vacío si no hay fecha o no es válida. */
+export const formatHora = (valor: string | null | undefined): string => {
+  const fecha = valor ? new Date(valor) : null;
+  return fecha && Number.isFinite(fecha.getTime())
+    ? horaCorta.format(fecha)
+    : "";
+};
 
 export const formatMes = (valor: string): string =>
   mesAnio.format(parseFechaLocal(valor));

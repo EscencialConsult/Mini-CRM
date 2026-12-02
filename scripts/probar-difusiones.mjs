@@ -207,6 +207,66 @@ const casos = [
       );
     },
   ],
+  [
+    "ritmo: cuánto falta para poder enviar y la cuenta regresiva",
+    () => {
+      const ahora = Date.parse("2026-12-02T14:20:00Z");
+      assert.equal(L.msParaPoderEnviar(null, ahora), 0);
+      assert.equal(L.msParaPoderEnviar("no es fecha", ahora), 0);
+      assert.equal(L.msParaPoderEnviar("2026-12-02T14:10:00Z", ahora), 0);
+      assert.equal(
+        L.msParaPoderEnviar("2026-12-02T14:35:00Z", ahora),
+        15 * 60 * 1000,
+      );
+      assert.equal(L.cuentaRegresiva(15 * 60 * 1000), "15:00");
+      assert.equal(L.cuentaRegresiva(65_400), "1:06");
+      assert.equal(L.cuentaRegresiva(200), "0:01");
+      assert.equal(L.cuentaRegresiva(0), "0:00");
+    },
+  ],
+  [
+    "ritmo: el tope diario explica por qué no se puede enviar",
+    () => {
+      assert.equal(L.motivoTopeDiario(40, null), null);
+      assert.equal(L.motivoTopeDiario(40, 250), null);
+      assert.equal(L.motivoTopeDiario(40, 40), null);
+      assert.match(L.motivoTopeDiario(41, 40), /quedan 40 envíos/);
+      assert.match(L.motivoTopeDiario(1, 0), /Mañana/);
+      assert.equal(L.TOPE_POR_DIFUSION, 50);
+      assert.equal(L.TOPE_DIARIO, 250);
+    },
+  ],
+  [
+    "problemaDeConexion: los problemas que no se arreglan reintentando",
+    () => {
+      const billing = L.problemaDeConexion({
+        status: 402,
+        body: { code: "kapso_billing", message: "Mensaje del servidor." },
+      });
+      assert.equal(billing.titulo, "Kapso tiene los envíos pausados");
+      assert.equal(billing.texto, "Mensaje del servidor.");
+      // Cualquier 402 es la facturación, aunque no traiga code
+      assert.match(L.problemaDeConexion({ status: 402 }).texto, /facturación/);
+      assert.equal(
+        L.problemaDeConexion({ status: 409, body: { code: "no_number" } })
+          .titulo,
+        "No hay número conectado",
+      );
+      assert.ok(
+        L.problemaDeConexion({
+          status: 503,
+          body: { code: "kapso_waba_access" },
+        }),
+      );
+      // Lo temporal se reintenta: no es un estado propio
+      assert.equal(
+        L.problemaDeConexion({ status: 503, body: { code: "kapso_429" } }),
+        null,
+      );
+      assert.equal(L.problemaDeConexion(new Error("x")), null);
+      assert.equal(L.problemaDeConexion(null), null);
+    },
+  ],
 ];
 
 let fallos = 0;

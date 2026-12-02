@@ -2,7 +2,7 @@
 // Corre con Node 24 (sin Deno):
 //   node supabase/functions/kapso-webhook/procesar.prueba.mjs
 import assert from "node:assert/strict";
-import { contestar, registrarEntrega } from "./procesar.ts";
+import { codigoDeError, contestar, registrarEntrega } from "./procesar.ts";
 
 const casos = [];
 const caso = (nombre, fn) => casos.push([nombre, fn]);
@@ -173,6 +173,34 @@ caso("respuesta apagada por la empresa: no se envía ni se reserva la ventana", 
   await contestar(r, b.resp, OPC);
   assert.equal(b.enviados.length, 0);
   assert.ok(![...b.claves.keys()].some((k) => k.startsWith("respuesta:")));
+});
+
+caso("envío rechazado (402 de facturación): un intento por mensaje, suelta la ventana y el próximo reintenta una vez", async () => {
+  const b = base();
+  let intentos = 0;
+  b.resp.enviar = async () => { intentos++; return false; };
+  const r1 = await registrarEntrega([msg("w1")], "k1", LIMITE, b.reg);
+  await contestar(r1, b.resp, OPC);
+  assert.equal(intentos, 1, "sin reintentos en el mismo mensaje");
+  assert.ok(![...b.claves.keys()].some((k) => k.startsWith("respuesta:")), "la ventana quedó libre");
+  const r2 = await registrarEntrega([msg("w2")], "k2", LIMITE, b.reg);
+  await contestar(r2, b.resp, OPC);
+  assert.equal(intentos, 2, "el mensaje siguiente prueba una sola vez más");
+});
+
+caso("codigoDeError: el código de Kapso o Meta, nunca el texto", () => {
+  assert.equal(codigoDeError('{"error":"Paid WhatsApp sends are paused until the billing issue is resolved","code":"waba_access_lost"}'), "waba_access_lost");
+  assert.equal(codigoDeError('{"error":{"message":"(#131047) +5491122334455","code":131047}}'), "131047");
+  assert.equal(codigoDeError('{"error":"Recipient +54 9 11 2233-4455 invalid"}'), undefined);
+  assert.equal(codigoDeError('{"code":"+54 9 11 2233 4455"}'), undefined, "un texto con espacios no pasa como código");
+  assert.equal(codigoDeError("<html>502</html>"), undefined);
+  assert.equal(codigoDeError(""), undefined);
+  // Nunca algo con forma de teléfono: números de más de 7 dígitos o texto con 8 dígitos seguidos
+  assert.equal(codigoDeError('{"code":5491122334455}'), undefined);
+  assert.equal(codigoDeError('{"code":"5491122334455"}'), undefined);
+  assert.equal(codigoDeError('{"error":{"code":12345678}}'), undefined);
+  assert.equal(codigoDeError('{"code":"wa_5491122334455"}'), undefined);
+  assert.equal(codigoDeError('{"error":{"code":1234567}}'), "1234567");
 });
 
 let fallas = 0;

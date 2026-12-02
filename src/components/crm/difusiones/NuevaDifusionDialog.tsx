@@ -24,24 +24,28 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { plural } from "../domain/format";
 import { useRefrescarEtiquetas } from "../etiquetas/useEtiquetas";
 import { FiltroEtiqueta, SumarConsentimiento, TODAS } from "./Destinatarios";
+import { useRitmo } from "./useRitmo";
 import {
   armarParametros,
   CAMPOS_VARIABLE,
   campoSugerido,
   ETIQUETA_ACEPTA,
+  MINUTOS_ENTRE_DIFUSIONES,
+  motivoTopeDiario,
   nombrePorDefecto,
+  problemaDeConexion,
   resumenExcluidos,
+  TOPE_POR_DIFUSION,
   type CampoVariable,
   type ConfigVariable,
 } from "./logica";
+import { EstadoRitmo, RecordatorioConsentimiento } from "./RitmoEnvios";
 import {
-  MAXIMO_POR_ENVIO,
   useClientesConConsentimiento,
   useDifusionApi,
   useEtiquetasDeConsentimiento,
@@ -52,7 +56,7 @@ import {
   type Simulacion,
 } from "./useDifusiones";
 
-const PASOS = ["Mensaje", "Destinatarios", "Revisar y enviar"] as const;
+const PASOS = ["Plantilla", "Destinatarios", "Revisar y enviar"] as const;
 
 const mensajeDe = (causa: unknown, porDefecto: string) =>
   causa instanceof Error && causa.message ? causa.message : porDefecto;
@@ -65,7 +69,7 @@ const Pasos = ({
   actual: number;
   alElegir: (paso: number) => void;
 }) => (
-  <ol className="flex items-center gap-2 text-sm" aria-label="Pasos">
+  <ol className="flex min-w-0 items-center gap-2 text-sm" aria-label="Pasos">
     {PASOS.map((nombre, i) => {
       const hecho = i < actual;
       const activo = i === actual;
@@ -92,7 +96,12 @@ const Pasos = ({
             >
               {hecho ? <Check className="size-3.5" /> : i + 1}
             </span>
-            <span className="truncate">{nombre}</span>
+            {/* En el celular solo se lee el nombre del paso actual: los tres no entran */}
+            <span
+              className={cn("truncate", !activo && "sr-only sm:not-sr-only")}
+            >
+              {nombre}
+            </span>
           </button>
           {i < PASOS.length - 1 && (
             <span aria-hidden className="h-px w-4 shrink-0 bg-border" />
@@ -136,6 +145,7 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
   const [creando, setCreando] = useState(false);
   const [problema, setProblema] = useState<string | null>(null);
   const [resultado, setResultado] = useState<ResultadoEnvio | null>(null);
+  const ritmo = useRitmo();
 
   const plantilla: PlantillaDifusion | undefined = useMemo(
     () => plantillas.data?.find((p) => p.id === plantillaId),
@@ -149,7 +159,7 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
   );
   const destinatarios = useMemo(() => clientes.data ?? [], [clientes.data]);
   const totalDestinatarios = clientes.total ?? destinatarios.length;
-  const demasiados = totalDestinatarios > MAXIMO_POR_ENVIO;
+  const demasiados = totalDestinatarios > TOPE_POR_DIFUSION;
   const idsKey = destinatarios.map((c) => c.id).join(",");
 
   const parametros = useMemo(
@@ -196,9 +206,19 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
       if (mia !== revision.current) return;
       setPedidoRevisado(listo);
       setSimulacion(hecha);
+      // La revisión trae el ritmo actualizado y si el envío real fallaría ahora
+      ritmo.actualizar(hecha.envio);
+      if (hecha.bloqueo?.code === "too_soon") {
+        ritmo.esperarHasta(hecha.bloqueo.disponible_en);
+      }
     } catch (causa) {
       if (mia !== revision.current) return;
-      setErrorRevision(mensajeDe(causa, "No se pudo revisar la difusión"));
+      const conexion = problemaDeConexion(causa);
+      setErrorRevision(
+        conexion
+          ? `${conexion.titulo}. ${conexion.texto}`
+          : mensajeDe(causa, "No se pudo revisar la difusión"),
+      );
     } finally {
       if (mia === revision.current) setRevisando(false);
     }
@@ -245,6 +265,31 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
       );
     } catch (causa) {
       const estado = (causa as { status?: number } | null)?.status;
+      const cuerpo = (
+        causa as { body?: { code?: string; disponible_en?: string } } | null
+      )?.body;
+      if (estado === 429) {
+        // Otra persona del equipo pudo enviar justo antes, o se llegó al tope: no es un error, es esperar
+        if (cuerpo?.code === "too_soon")
+          ritmo.esperarHasta(cuerpo.disponible_en);
+        else ritmo.refrescar();
+        setProblema(
+          `${mensajeDe(
+            causa,
+            `Para cuidar el número, se manda una difusión cada ${MINUTOS_ENTRE_DIFUSIONES} minutos.`,
+          )}${
+            cuerpo?.code === "too_soon"
+              ? " No se perdió nada: dejá esta ventana abierta y enviala cuando llegue la hora."
+              : ""
+          }`,
+        );
+        return;
+      }
+      const conexion = problemaDeConexion(causa);
+      if (conexion) {
+        setProblema(`${conexion.titulo}. ${conexion.texto}`);
+        return;
+      }
       const dudoso = estado === undefined || estado >= 500;
       setProblema(
         `${mensajeDe(causa, "No se pudo enviar la difusión")}${
@@ -257,6 +302,17 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
       setEnviando(false);
     }
   };
+
+  // Lo que frena el envío antes de intentarlo (el servidor lo vuelve a comprobar)
+  const motivoNoEnviar = !simulacion
+    ? null
+    : !ritmo.puedeEnviar
+      ? `Todavía no: la próxima difusión se puede enviar a las ${ritmo.hora} (faltan ${ritmo.faltan}).`
+      : simulacion.a_enviar > ritmo.topePorEnvio
+        ? `Se pueden mandar hasta ${ritmo.topePorEnvio} por difusión.`
+        : simulacion.bloqueo?.code === "daily_limit"
+          ? simulacion.bloqueo.message
+          : motivoTopeDiario(simulacion.a_enviar, ritmo.restantesHoy);
 
   const puedeSeguir =
     paso === 0
@@ -346,6 +402,10 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
               <Label htmlFor="difusion-plantilla">Plantilla del mensaje</Label>
               {plantillas.isPending ? (
                 <Skeleton className="h-10 w-full" />
+              ) : problemaDeConexion(plantillas.error) ? (
+                <EstadoConexion
+                  problema={problemaDeConexion(plantillas.error)!}
+                />
               ) : plantillas.isError ? (
                 <Alert variant="destructive">
                   <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
@@ -373,14 +433,8 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
                   }}
                 />
               )}
-              {plantilla?.cuerpo && (
-                <Textarea
-                  readOnly
-                  rows={4}
-                  aria-label="Texto de la plantilla"
-                  value={plantilla.cuerpo}
-                  className="resize-none bg-muted/40 text-sm"
-                />
+              {plantilla?.cuerpo && plantilla.variables.length === 0 && (
+                <VistaPreviaMensaje texto={plantilla.cuerpo} />
               )}
             </div>
 
@@ -441,9 +495,9 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
                 {demasiados && (
                   <Alert variant="destructive">
                     <AlertDescription>
-                      Hay más de {MAXIMO_POR_ENVIO} clientes. Por seguridad se
-                      envía de a {MAXIMO_POR_ENVIO} como máximo: elegí otra
-                      etiqueta para dividirlos en grupos.
+                      Se pueden mandar hasta {TOPE_POR_DIFUSION} por difusión.
+                      Elegí una etiqueta para armar un grupo más chico y mandá
+                      el resto en otra difusión.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -456,6 +510,7 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
                   </Alert>
                 )}
               </div>
+              <RecordatorioConsentimiento />
               <SumarConsentimiento
                 idAcepta={acepta}
                 idBaja={baja}
@@ -540,6 +595,14 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
                 )}
               </div>
             )}
+            {simulacion && simulacion.a_enviar > 0 && (
+              <div className="space-y-2 rounded-lg border px-4 py-3 text-sm">
+                <EstadoRitmo ritmo={ritmo} />
+                {motivoNoEnviar && (
+                  <p className="text-destructive">{motivoNoEnviar}</p>
+                )}
+              </div>
+            )}
             {problema && (
               <Alert variant="destructive">
                 <AlertDescription>{problema}</AlertDescription>
@@ -577,8 +640,10 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
                 !simulacion ||
                 simulacion.a_enviar === 0 ||
                 !confirmado ||
-                enviando
+                enviando ||
+                !!motivoNoEnviar
               }
+              title={motivoNoEnviar ?? undefined}
             >
               {enviando
                 ? "Enviando…"
@@ -592,6 +657,35 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
     </Dialog>
   );
 };
+
+/** Cómo se lee el mensaje: una burbuja simple, respetando los saltos de línea de la plantilla. */
+const VistaPreviaMensaje = ({
+  texto,
+  nota,
+}: {
+  texto: string;
+  nota?: string;
+}) => (
+  <div className="space-y-1">
+    <p className="text-sm font-medium">Vista previa</p>
+    <p className="rounded-lg rounded-tl-none border bg-muted/40 p-3 text-sm break-words whitespace-pre-wrap">
+      {texto}
+    </p>
+    {nota && <p className="text-xs text-muted-foreground">{nota}</p>}
+  </div>
+);
+
+/** Un problema de la conexión que no se arregla reintentando: qué pasa y qué hacer. */
+export const EstadoConexion = ({
+  problema,
+}: {
+  problema: { titulo: string; texto: string };
+}) => (
+  <Alert>
+    <AlertTitle>{problema.titulo}</AlertTitle>
+    <AlertDescription>{problema.texto}</AlertDescription>
+  </Alert>
+);
 
 const SelectorPlantilla = ({
   plantillas,
@@ -624,10 +718,13 @@ const SelectorPlantilla = ({
         </SelectContent>
       </Select>
       {!compatibles.length && (
-        <p className="text-sm text-muted-foreground">
-          Todavía no hay plantillas aprobadas por Meta para este número. Se
-          crean en Kapso y Meta las revisa en hasta 24 horas.
-        </p>
+        <EstadoConexion
+          problema={{
+            titulo: "No hay plantillas aprobadas",
+            texto:
+              "Para mandar difusiones hace falta una plantilla aprobada por Meta. Se crean en Kapso y Meta las revisa en hasta 24 horas.",
+          }}
+        />
       )}
     </>
   );
@@ -701,12 +798,13 @@ const Variables = ({
         );
       })}
       {plantilla.cuerpo && (
-        <p className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">
-          {plantilla.cuerpo.replace(
+        <VistaPreviaMensaje
+          texto={plantilla.cuerpo.replace(
             /\{\{\s*([\w-]+)\s*\}\}/g,
             (todo, v: string) => ejemplo[v] || todo,
           )}
-        </p>
+          nota="Los datos entre corchetes salen de cada cliente."
+        />
       )}
     </div>
   );
