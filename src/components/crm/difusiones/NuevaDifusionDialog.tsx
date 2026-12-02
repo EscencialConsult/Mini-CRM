@@ -571,6 +571,7 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
             </Button>
           ) : (
             <Button
+              className="min-h-10"
               onClick={enviar}
               disabled={
                 !simulacion ||

@@ -47,11 +47,8 @@ export const ClienteInputs = () => {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             <TextInput source="nombre" label="Nombre" validate={required()} />
-            <TextInput
-              source="apellido"
-              label="Apellido"
-              validate={required()}
-            />
+            {/* Opcional, como en la base: el alta rápida, la importación y las landings crean personas sin apellido */}
+            <TextInput source="apellido" label="Apellido" parse={aNulo} />
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-2">

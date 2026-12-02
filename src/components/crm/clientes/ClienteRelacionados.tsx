@@ -16,7 +16,7 @@ import { ActividadFormDialog } from "../actividades/ActividadFormDialog";
 import { TipoActividadChip } from "../actividades/TipoActividad";
 import { CambiosDetalle } from "../auditoria/CambiosDetalle";
 import { textoAuditoria } from "../auditoria/textoAuditoria";
-import { formatFechaHora, formatMoneda } from "../domain/format";
+import { formatFechaHora, formatMoneda, formatNumero } from "../domain/format";
 import { TIPOS_ACTIVIDAD } from "../domain/options";
 import type {
   Actividad,
@@ -77,7 +77,18 @@ const Estado = <T,>({
   if (!seccion.data?.length) {
     return <p className="text-sm text-muted-foreground">{vacio}</p>;
   }
-  return <>{children(seccion.data)}</>;
+  return (
+    <>
+      {children(seccion.data)}
+      {/* Se muestran las primeras 50: que no parezca que son todas */}
+      {seccion.total !== undefined && seccion.total > seccion.data.length && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Se muestran {formatNumero(seccion.data.length)} de{" "}
+          {formatNumero(seccion.total)}.
+        </p>
+      )}
+    </>
+  );
 };
 
 const Encabezado = ({
@@ -105,7 +116,11 @@ export const ClienteOportunidades = ({ clienteId }: { clienteId: number }) => {
       <Encabezado
         titulo="Oportunidades del cliente"
         accion={
-          <Button size="sm" onClick={() => setFormulario({})}>
+          <Button
+            size="sm"
+            className="min-h-10"
+            onClick={() => setFormulario({})}
+          >
             <Plus />
             Nueva oportunidad
           </Button>
@@ -171,7 +186,7 @@ export const ClienteActividades = ({ clienteId }: { clienteId: number }) => {
         accion={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm">
+              <Button size="sm" className="min-h-10">
                 <Plus />
                 Registrar
                 <ChevronDown />

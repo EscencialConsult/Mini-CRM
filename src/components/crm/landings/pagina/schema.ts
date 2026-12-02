@@ -374,10 +374,10 @@ export const createEmptyLandingContent = (): LandingContent => ({
   whatsapp: {
     enabled: false,
     phone: "",
-    label: "Escríbenos",
+    label: "Escribinos",
     message: "Hola, soy {{nombre}} y quiero más información",
     popupTitle: "Hablemos por WhatsApp",
-    popupText: "Déjanos tu nombre y número, y abrimos el chat.",
+    popupText: "Dejanos tu nombre y número, y abrimos el chat.",
   },
   tracking: { facebookPixelId: "", googleTagId: "" },
   automation: {

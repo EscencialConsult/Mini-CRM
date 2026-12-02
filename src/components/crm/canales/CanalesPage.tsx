@@ -59,7 +59,7 @@ export const CanalesPage = () => {
         titulo="Canales de venta"
         sort={{ field: "nombre", order: "ASC" }}
         acciones={
-          <Button asChild>
+          <Button asChild className="min-h-10">
             <Link to="/canales/create">
               <Plus />
               Nuevo canal

@@ -100,20 +100,32 @@ const exigirUsuarioConDifusiones = async (req: Request): Promise<Actor> => {
   const { data: auth, error: authError } = await admin.auth.getUser(token);
   if (authError || !auth.user) throw new HttpError(401, "Sesión inválida", "invalid_session");
 
-  const { data: perfil } = await admin
+  // Un error de lectura (base caída, timeout) no es una falta de permiso: se pide reintentar
+  const noVerificada = () =>
+    new HttpError(503, "No se pudo verificar tu cuenta, probá de nuevo", "account_check_failed");
+
+  const { data: perfil, error: errorPerfil } = await admin
     .from("usuarios")
     .select("id, cuenta_id, rol, activo, modulos")
     .eq("id", auth.user.id)
     .maybeSingle<{ id: string; cuenta_id: number; rol: string; activo: boolean; modulos: string[] | null }>();
+  if (errorPerfil) {
+    console.error("kapso-difusion.perfil_no_leido", { code: errorPerfil.code ?? null });
+    throw noVerificada();
+  }
   if (!perfil || !perfil.activo) {
     throw new HttpError(403, "No tenés permiso para hacer difusiones: pedíselo a un administrador", "not_allowed");
   }
 
-  const { data: cuenta } = await admin
+  const { data: cuenta, error: errorCuenta } = await admin
     .from("cuentas")
     .select("*")
     .eq("id", perfil.cuenta_id)
     .maybeSingle<{ id: number; activa: boolean; modulos: string[]; prueba_hasta?: string | null }>();
+  if (errorCuenta) {
+    console.error("kapso-difusion.cuenta_no_leida", { code: errorCuenta.code ?? null });
+    throw noVerificada();
+  }
   if (!cuenta) throw new HttpError(403, "La cuenta no existe", "no_account");
   if (!cuenta.activa) throw new HttpError(403, "La cuenta está suspendida", "account_suspended");
   if (cuenta.prueba_hasta && Date.parse(cuenta.prueba_hasta) <= Date.now()) {
@@ -560,7 +572,18 @@ const estado = async (actor: Actor, body: Record<string, unknown>) => {
 
 const detener = async (actor: Actor, body: Record<string, unknown>) => {
   const dif = await difusionDeLaCuenta(actor.cuenta_id, body.id);
-  const r = await kapso("PATCH", `/whatsapp/broadcasts/${dif.kapso_broadcast_id}`, { whatsapp_broadcast: { status: "stopped" } });
+  let r: Record<string, unknown>;
+  try {
+    r = await kapso("PATCH", `/whatsapp/broadcasts/${dif.kapso_broadcast_id}`, { whatsapp_broadcast: { status: "stopped" } });
+  } catch (e) {
+    // 422 al detener = la difusión ya terminó (completa, fallida o detenida antes). Se trae su estado real para
+    // dejar la fila al día, y se avisa eso en vez del mensaje genérico de datos rechazados
+    if (e instanceof HttpError && e.code === "kapso_422") {
+      await estado(actor, body).catch(() => undefined);
+      throw new HttpError(409, "Esa difusión ya terminó", "already_finished");
+    }
+    throw e;
+  }
   await admin.from("difusiones").update({ estado: "detenida", terminada_en: new Date().toISOString() }).eq("id", dif.id);
   return { id: dif.id, estado: "detenida", estado_kapso: (r.data as { status?: string } | undefined)?.status ?? "stopped" };
 };

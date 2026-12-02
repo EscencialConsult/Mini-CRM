@@ -13,6 +13,7 @@ import { construirReporte } from "../shared/errors/errorReport";
 import { ErrorDetalle } from "../shared/errors/ErrorDetalle";
 import { GlobalErrorListener } from "../shared/errors/GlobalErrorListener";
 import { AsistenteFlotante } from "../asistente/AsistenteFlotante";
+import { MarcaDeCuenta } from "../marca/MarcaDeCuenta";
 import { cuentaVigente } from "../domain/prueba";
 import { useCrmIdentity } from "../providers/authProvider";
 import { useAhora } from "../shared/useAhora";
@@ -59,6 +60,7 @@ const Contenido = ({ children }: { children: ReactNode }) => {
 export const Layout = ({ children }: { children: ReactNode }) => {
   return (
     <SidebarProvider>
+      <MarcaDeCuenta />
       <a
         href="#contenido-principal"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:shadow"
@@ -72,7 +74,8 @@ export const Layout = ({ children }: { children: ReactNode }) => {
         </div>
         <main
           id="contenido-principal"
-          className="mx-auto w-full max-w-screen-xl p-4"
+          // Abajo queda lugar para el botón flotante del asistente: no tapa la paginación
+          className="mx-auto w-full max-w-screen-xl p-4 pb-24"
         >
           {/* Un error de pantalla no tumba el menú: se muestra acá con su detalle */}
           <ErrorBoundary

@@ -6,6 +6,8 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { useStore, type SortPayload } from "ra-core";
+import { useCallback } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -14,7 +16,9 @@ import type { Modulo } from "../domain/modulos";
 import type { PanelIndicadores } from "../domain/types";
 import { useModulos } from "../providers/authProvider";
 import { useIrAListado } from "../shared/useIrAListado";
-import type { RangoFechas } from "./periodos";
+import type { VistaOportunidades } from "../oportunidades/vistaOportunidades";
+import type { FiltrosVentas } from "../ventas/filtrosVentas";
+import type { PeriodoId, RangoFechas } from "./periodos";
 import { useIndicadores } from "./usePanel";
 
 interface IndicadorProps {
@@ -57,8 +61,52 @@ const MODULOS_CON_INDICADORES: readonly Modulo[] = [
   "actividades",
 ];
 
-const Tarjetas = ({ datos }: { datos: PanelIndicadores }) => {
+const POR_CIERRE: SortPayload = { field: "fecha_cierre", order: "DESC" };
+
+/**
+ * Las ventas cerradas del panel: con el módulo Ventas, su listado con el MISMO período (mismo criterio que el
+ * panel: resultado y fecha de cierre); sin él, el Tablero en vista listado con ese resultado (el tablero solo
+ * muestra abiertas). Ahí no se fija el período: sería un filtro oculto que no se puede quitar desde la pantalla.
+ */
+const useIrACerradas = (periodo: PeriodoId) => {
   const irA = useIrAListado();
+  const { tiene } = useModulos();
+  const [, setFiltrosVentas] = useStore<FiltrosVentas>("ventas.filtros");
+  const [, setVistaVentas] = useStore<"reportes" | "listado">("ventas.vista");
+  const [, setVistaOportunidades] = useStore<VistaOportunidades>(
+    "oportunidades.vista",
+  );
+  return useCallback(
+    (resultado: "ganada" | "perdida") => {
+      if (resultado === "ganada" && tiene("ventas")) {
+        setFiltrosVentas({ periodo });
+        setVistaVentas("listado");
+        irA("ventas", {}, POR_CIERRE);
+        return;
+      }
+      setVistaOportunidades("listado");
+      irA("oportunidades", { resultado }, POR_CIERRE);
+    },
+    [
+      irA,
+      tiene,
+      periodo,
+      setFiltrosVentas,
+      setVistaVentas,
+      setVistaOportunidades,
+    ],
+  );
+};
+
+const Tarjetas = ({
+  datos,
+  periodo,
+}: {
+  datos: PanelIndicadores;
+  periodo: PeriodoId;
+}) => {
+  const irA = useIrAListado();
+  const irACerradas = useIrACerradas(periodo);
   const { tiene } = useModulos();
   const indicadores: IndicadorProps[] = [
     {
@@ -88,12 +136,7 @@ const Tarjetas = ({ datos }: { datos: PanelIndicadores }) => {
       valor: formatMoneda(datos.ganadas_importe),
       detalle: `${plural(datos.ganadas_cantidad, "oportunidad ganada", "oportunidades ganadas")} en el período`,
       Icono: CircleCheckBig,
-      onAbrir: () =>
-        irA(
-          "oportunidades",
-          { resultado: "ganada" },
-          { field: "fecha_cierre", order: "DESC" },
-        ),
+      onAbrir: () => irACerradas("ganada"),
     },
     {
       modulo: "oportunidades",
@@ -101,12 +144,7 @@ const Tarjetas = ({ datos }: { datos: PanelIndicadores }) => {
       valor: formatMoneda(datos.perdidas_importe),
       detalle: `${plural(datos.perdidas_cantidad, "oportunidad perdida", "oportunidades perdidas")} en el período`,
       Icono: CircleX,
-      onAbrir: () =>
-        irA(
-          "oportunidades",
-          { resultado: "perdida" },
-          { field: "fecha_cierre", order: "DESC" },
-        ),
+      onAbrir: () => irACerradas("perdida"),
     },
     {
       modulo: "actividades",
@@ -137,7 +175,13 @@ const Tarjetas = ({ datos }: { datos: PanelIndicadores }) => {
 };
 
 /** Indicadores clave del período elegido (una sola consulta agregada). */
-export const Indicadores = ({ rango }: { rango: RangoFechas }) => {
+export const Indicadores = ({
+  periodo,
+  rango,
+}: {
+  periodo: PeriodoId;
+  rango: RangoFechas;
+}) => {
   const { data, isPending, error, refetch } = useIndicadores(rango);
   const { tiene } = useModulos();
 
@@ -176,7 +220,7 @@ export const Indicadores = ({ rango }: { rango: RangoFechas }) => {
             </button>
           </p>
         ) : (
-          <Tarjetas datos={data} />
+          <Tarjetas datos={data} periodo={periodo} />
         )}
       </div>
     </section>

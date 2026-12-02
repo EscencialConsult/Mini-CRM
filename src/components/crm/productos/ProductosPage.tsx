@@ -38,6 +38,20 @@ const columnas: ColumnaLista<Producto>[] = [
     ),
   },
   {
+    id: "codigo",
+    encabezado: "Código",
+    etiquetaTarjeta: "Código",
+    // El de barras, o si no hay, el interno
+    celda: (producto) =>
+      producto.codigo_barras || producto.codigo ? (
+        <span className="tabular-nums">
+          {producto.codigo_barras || producto.codigo}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">Sin código</span>
+      ),
+  },
+  {
     id: "precio",
     encabezado: "Precio de lista",
     orden: "precio",
@@ -63,7 +77,7 @@ const columnas: ColumnaLista<Producto>[] = [
     orden: "oportunidades",
     alinear: "derecha",
     etiquetaTarjeta: "Oportunidades",
-    celda: (producto) => producto.oportunidades ?? 0,
+    celda: (producto) => formatNumero(producto.oportunidades ?? 0),
   },
   {
     id: "pedidos",
@@ -71,7 +85,7 @@ const columnas: ColumnaLista<Producto>[] = [
     orden: "pedidos",
     alinear: "derecha",
     etiquetaTarjeta: "Pedidos",
-    celda: (producto) => producto.pedidos ?? 0,
+    celda: (producto) => formatNumero(producto.pedidos ?? 0),
   },
 ];
 
@@ -102,7 +116,7 @@ export const ProductosPage = () => {
   const { habilitado: conStock } = useStockPorProducto();
   const columnasVisibles: ColumnaLista<Producto>[] = conStock
     ? [
-        ...columnas.slice(0, 2),
+        ...columnas.slice(0, 3),
         {
           id: "stock",
           encabezado: "Stock",
@@ -110,7 +124,7 @@ export const ProductosPage = () => {
           etiquetaTarjeta: "Stock",
           celda: (producto) => <CeldaStock producto={producto} />,
         },
-        ...columnas.slice(2),
+        ...columnas.slice(3),
       ]
     : columnas;
 
@@ -120,7 +134,7 @@ export const ProductosPage = () => {
         resource="productos"
         titulo="Productos"
         sort={{ field: "nombre", order: "ASC" }}
-        buscar="Buscar por nombre o descripción"
+        buscar="Buscar por nombre, descripción o código"
         filtros={
           <FilterSelect
             source="activo"
@@ -132,12 +146,16 @@ export const ProductosPage = () => {
         acciones={
           <>
             {esAdministrador && (
-              <Button variant="outline" onClick={() => setImportando(true)}>
+              <Button
+                variant="outline"
+                className="min-h-10"
+                onClick={() => setImportando(true)}
+              >
                 <Upload />
                 Cargar desde un archivo
               </Button>
             )}
-            <Button asChild>
+            <Button asChild className="min-h-10">
               <Link to="/productos/create">
                 <Plus />
                 Nuevo producto

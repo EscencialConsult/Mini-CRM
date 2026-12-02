@@ -4,6 +4,7 @@ import {
   validarEmail,
   validarTelefono,
 } from "../../domain/validators";
+import { formatNumero } from "../../domain/format";
 
 /** Máximo de filas por archivo: más es mejor partirlo (y revisar a mano). */
 export const MAXIMO_FILAS = 2000;
@@ -142,7 +143,7 @@ export const interpretarArchivo = (filas: string[][]): Interpretacion => {
       : cuerpo.length === 0
         ? "El archivo tiene solo el encabezado: no hay filas para cargar."
         : cuerpo.length > MAXIMO_FILAS
-          ? `El archivo tiene ${cuerpo.length} filas y el máximo es ${MAXIMO_FILAS}. Partilo en varios archivos.`
+          ? `El archivo tiene ${formatNumero(cuerpo.length)} filas y el máximo es ${formatNumero(MAXIMO_FILAS)}. Partilo en varios archivos.`
           : null;
 
   const filasInterpretadas = cuerpo.map((celdas, posicion): FilaImportable => {

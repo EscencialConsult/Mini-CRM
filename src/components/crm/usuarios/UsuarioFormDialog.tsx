@@ -142,11 +142,11 @@ export const UsuarioFormDialog = ({ id, onClose }: UsuarioFormDialogProps) => {
       ? modulos.filter((modulo) => modulosDeLaCuenta.includes(modulo))
       : modulos;
 
-  const { data: usuario, isPending } = useGetOne<Usuario>(
-    "usuarios",
-    { id: id ?? "" },
-    { enabled: editando },
-  );
+  const {
+    data: usuario,
+    isPending,
+    refetch,
+  } = useGetOne<Usuario>("usuarios", { id: id ?? "" }, { enabled: editando });
 
   const guardar = useMutation({
     mutationFn: async (valores: ValoresUsuario): Promise<Usuario> => {
@@ -194,7 +194,26 @@ export const UsuarioFormDialog = ({ id, onClose }: UsuarioFormDialogProps) => {
       </RecordDialog>
     );
   }
-  if (editando && !usuario) return null;
+  if (editando && !usuario) {
+    return (
+      <RecordDialog title="Usuario" size="md" onClose={onClose}>
+        <div
+          role="alert"
+          className="m-6 flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"
+        >
+          <p>No se pudo cargar el usuario. Puede que ya no exista.</p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="min-h-10"
+            onClick={() => void refetch()}
+          >
+            Reintentar
+          </Button>
+        </div>
+      </RecordDialog>
+    );
+  }
 
   const esUnoMismo = editando && usuario?.id === identity?.id;
 

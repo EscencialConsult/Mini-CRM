@@ -106,6 +106,8 @@ export const ClienteRapidoCrear = () => {
             evento.target instanceof HTMLInputElement
           ) {
             evento.preventDefault();
+            // Enter sostenido (autorrepetición) o mientras guarda: un solo cliente
+            if (evento.repeat || isPending) return;
             void guardar();
           }
         }}

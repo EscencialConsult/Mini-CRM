@@ -4,24 +4,30 @@
 // Kapso no manda token de Supabase: se publica sin verificación de JWT y cada entrega se
 // autentica con la firma HMAC-SHA256 del cuerpo, calculada con el secreto `KAPSO_WEBHOOK_SECRET`.
 // Es UN solo secreto para todos los números: los webhooks de cada número se crean con el mismo.
-// Kapso exige un 200 en menos de 10 segundos (si no, reintenta a los 10 y a los 40 s):
-// se responde enseguida y el procesamiento sigue en segundo plano.
+// Kapso exige un 200 en menos de 10 segundos (si no, reintenta a los 10 y a los 40 s). El registro del
+// mensaje (y la baja) se hace ANTES de responder: si la base falla se responde 500 y Kapso reintenta, en vez
+// de perder el mensaje. Cada llamada a la base tiene timeout y hay un tope total holgado bajo los 10 s. Solo
+// los envíos por WhatsApp (respuesta automática y confirmación de baja) siguen en segundo plano.
+// La orquestación está en `procesar.ts` (probada con Node).
 //
 // Qué hace con un mensaje del cliente (`whatsapp.message.received`):
 //   1. Descarta todo lo que no sea un mensaje entrante (ver `mensaje.ts`): así el bot nunca
 //      se contesta a sí mismo cuando le llegan los eventos de lo que él mismo envió.
-//   2. No procesa dos veces lo mismo: por entrega (X-Idempotency-Key) y por mensaje (wamid).
+//   2. No procesa dos veces lo mismo: la base guarda cada wamid una sola vez por cuenta, y una entrega
+//      (X-Idempotency-Key) procesada entera se anota para cortar antes sus reintentos.
 //   3. Busca o crea el cliente de la cuenta dueña del número y guarda el mensaje como nota.
 //      Una cuenta suspendida o con la prueba vencida no registra ni contesta.
 //   4. Contesta UNA vez por cliente cada 30 minutos (no una por mensaje ni por reintento).
 //   5. Si el cliente escribe BAJA, STOP o similar, lo marca «No enviar WhatsApp» (las difusiones
-//      lo excluyen) y le confirma la baja.
+//      lo excluyen) y le confirma la baja (una confirmación por cliente cada 30 minutos).
 //
 // Secretos (se cargan con `npx supabase secrets set`; los valores NO se pegan en ningún chat):
 //   KAPSO_WEBHOOK_SECRET   obligatorio  secreto de firma del webhook
 //   KAPSO_API_KEY          para contestar (sin ella solo registra)
 //   KAPSO_RESPUESTA_AUTOMATICA=no   apaga la respuesta automática (solo registra)
-//   KAPSO_MENSAJE_BIENVENIDA        texto de la respuesta automática
+//   KAPSO_MENSAJE_BIENVENIDA        texto de la respuesta automática por defecto (cuentas sin configuración propia)
+//   Cada empresa puede tener su propia respuesta, con horario, en `whatsapp_mensajes` (ver `respuesta.ts`):
+//   sin fila o fila ilegible = el texto por defecto; `activo = false` = no se contesta (la baja se confirma igual).
 //   KAPSO_API_URL          opcional, por defecto https://api.kapso.ai/meta/whatsapp/v24.0
 //   KAPSO_PHONE_NUMBER_ID + KAPSO_CUENTA_ID   atajo de un solo número: si el número no está en
 //                          `whatsapp_numeros`, se asigna a esa cuenta (sin KAPSO_CUENTA_ID, la principal)
@@ -31,7 +37,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { firmaValida } from "./firma.ts";
-import { agruparPorCliente, leerEntrega, pideBaja, type MensajeEntrante } from "./mensaje.ts";
+import { leerEntrega, type MensajeEntrante } from "./mensaje.ts";
+import { contestar, registrarEntrega, type Registro, type ResultadoRegistro } from "./procesar.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -40,10 +47,24 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+/** Cada llamada a la base tiene su timeout: una base colgada no puede comerse los 10 s de Kapso. */
+const TIMEOUT_BASE_MS = 2000;
+/**
+ * Desde que llega la entrega, pasado este tiempo no se empieza otra llamada a la base y se responde 500.
+ * Peor caso: una llamada que arranca justo en el límite (5 s) y es la búsqueda de cuenta con su segunda
+ * consulta (2 × 2 s) → unos 9 s, bajo los 10 s de Kapso. Lo normal es que todo tarde unos cientos de ms.
+ */
+const PRESUPUESTO_MS = 5000;
+
 const admin = createClient(
   Deno.env.get("SUPABASE_URL") ?? "",
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-  { auth: { persistSession: false, autoRefreshToken: false } },
+  {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(TIMEOUT_BASE_MS) }),
+    },
+  },
 );
 
 const responder = (cuerpo: string, status: number) =>
@@ -54,15 +75,8 @@ const MENSAJE_BIENVENIDA_POR_DEFECTO =
 const MENSAJE_BAJA =
   "Listo, no te vamos a enviar más mensajes por este medio. Si querés volver a recibirlos, escribinos.";
 const API_POR_DEFECTO = "https://api.kapso.ai/meta/whatsapp/v24.0";
-/** Una sola respuesta automática por cliente dentro de esta ventana (deslizante). */
+/** Una sola respuesta automática (o confirmación de baja) por cliente dentro de esta ventana (deslizante). */
 const VENTANA_RESPUESTA_MS = 30 * 60 * 1000;
-
-interface Entrega {
-  evento: string;
-  idempotencia: string;
-  version: string;
-  cuerpo: string;
-}
 
 /** Del error de la base solo se registra el código y el mensaje: `details` puede traer la fila (nombre, teléfono). */
 const errorSeguro = (error: unknown) => {
@@ -73,25 +87,32 @@ const errorSeguro = (error: unknown) => {
 /** De una clave como `respuesta:7:5491122334455` solo se muestra el tipo: el resto lleva el teléfono. */
 const tipoDeClave = (clave: string) => clave.split(":")[0];
 
+const aviso = (evento: string, datos?: Record<string, unknown>) => console.error(evento, datos ?? {});
+
 /**
  * Anota una clave de "esto ya lo hice". Devuelve true si es la primera vez y false si ya estaba.
  * Es atómico en la base (insert … on conflict do nothing): dos entregas simultáneas no pasan las dos.
  * Si la base no responde NO se asume que es nueva: es preferible no contestar a contestar dos veces.
  */
 const esPrimeraVez = async (clave: string, evento: string, cuentaId: number | null): Promise<boolean> => {
-  const { data, error } = await admin.rpc("kapso_entrega_registrar", {
-    p_clave: clave,
-    p_evento: evento,
-    p_cuenta: cuentaId,
-  });
-  if (error) {
+  try {
+    const { data, error } = await admin.rpc("kapso_entrega_registrar", {
+      p_clave: clave,
+      p_evento: evento,
+      p_cuenta: cuentaId,
+    });
+    if (error) {
+      console.error("kapso-webhook.idempotencia_fallida", { tipo: tipoDeClave(clave), error: errorSeguro(error) });
+      return false;
+    }
+    return data === true;
+  } catch (error) {
     console.error("kapso-webhook.idempotencia_fallida", { tipo: tipoDeClave(clave), error: errorSeguro(error) });
     return false;
   }
-  return data === true;
 };
 
-/** Suelta claves anotadas, para que un mensaje que no se pudo registrar pueda reprocesarse. */
+/** Suelta claves anotadas, para que un envío que falló se vuelva a intentar con el próximo mensaje. */
 const soltar = async (claves: string[]) => {
   if (!claves.length) return;
   const { error } = await admin.from("kapso_entregas").delete().in("idempotency_key", claves);
@@ -99,37 +120,87 @@ const soltar = async (claves: string[]) => {
 };
 
 /**
- * Reserva el derecho a contestar a este cliente: una sola vez por ventana DESLIZANTE (30 min
- * desde la última respuesta, no desde un corte fijo del reloj). Primero se libera la reserva
- * vencida (un solo DELETE atómico) y después se anota; entre varios que compiten gana uno.
+ * Reserva el derecho a contestar (respuesta automática o confirmación de baja): una sola vez por cliente en una
+ * ventana DESLIZANTE de 30 min desde el último envío. Primero se libera la reserva vencida (un solo DELETE
+ * atómico) y después se anota; entre varios que compiten gana uno.
  */
-const reservarRespuesta = async (clave: string, cuentaId: number): Promise<boolean> => {
+const reservarVentana = async (clave: string, cuentaId: number): Promise<boolean> => {
   const corte = new Date(Date.now() - VENTANA_RESPUESTA_MS).toISOString();
   const { error } = await admin.from("kapso_entregas").delete().eq("idempotency_key", clave).lt("recibida_en", corte);
-  if (error) console.error("kapso-webhook.ventana_no_liberada", { error: errorSeguro(error) });
-  return esPrimeraVez(clave, "respuesta_automatica", cuentaId);
+  if (error) console.error("kapso-webhook.ventana_no_liberada", { tipo: tipoDeClave(clave), error: errorSeguro(error) });
+  return esPrimeraVez(clave, tipoDeClave(clave) === "baja" ? "confirmacion_baja" : "respuesta_automatica", cuentaId);
+};
+
+/** ¿Esta entrega ya se procesó entera? Ante un error, no: la base deduplica igual por wamid. */
+const entregaYaProcesada = async (clave: string): Promise<boolean> => {
+  try {
+    const { data, error } = await admin
+      .from("kapso_entregas")
+      .select("idempotency_key")
+      .eq("idempotency_key", clave)
+      .maybeSingle();
+    if (error) {
+      console.error("kapso-webhook.entrega_no_leida", { error: errorSeguro(error) });
+      return false;
+    }
+    return data !== null;
+  } catch (error) {
+    console.error("kapso-webhook.entrega_no_leida", { error: errorSeguro(error) });
+    return false;
+  }
 };
 
 /**
- * Cuenta dueña del número de Kapso (phone_number_id). Sin número conocido no se escribe nada.
- * La función de la base ya descarta cuentas suspendidas o con la prueba vencida.
+ * Cuenta dueña del número de Kapso (phone_number_id): el id, null si no hay cuenta vigente (la función de la
+ * base ya descarta cuentas suspendidas o con la prueba vencida) o "error" si la base no respondió.
  */
-const cuentaDelNumero = async (phoneNumberId: string): Promise<number | null> => {
-  const { data, error } = await admin.rpc("whatsapp_numero_cuenta", { p_kapso_numero_id: phoneNumberId });
-  if (error) {
+const cuentaDelNumero = async (phoneNumberId: string): Promise<number | null | "error"> => {
+  try {
+    const { data, error } = await admin.rpc("whatsapp_numero_cuenta", { p_kapso_numero_id: phoneNumberId });
+    if (error) {
+      console.error("kapso-webhook.numero_no_leido", errorSeguro(error));
+      return "error";
+    }
+    if (typeof data === "number") return data;
+
+    // Atajo de un solo número, declarado de forma explícita en los secretos
+    if (phoneNumberId && Deno.env.get("KAPSO_PHONE_NUMBER_ID") === phoneNumberId) {
+      const fija = Number.parseInt(Deno.env.get("KAPSO_CUENTA_ID") ?? "", 10);
+      if (Number.isFinite(fija)) return fija;
+      const { data: principal, error: errorPrincipal } = await admin.rpc("cuenta_principal");
+      if (errorPrincipal) {
+        console.error("kapso-webhook.principal_no_leida", errorSeguro(errorPrincipal));
+        return "error";
+      }
+      return typeof principal === "number" ? principal : null;
+    }
+    return null;
+  } catch (error) {
     console.error("kapso-webhook.numero_no_leido", errorSeguro(error));
+    return "error";
+  }
+};
+
+/**
+ * La respuesta automática configurada por la empresa (`whatsapp_mensajes`), o null si no hay o no se pudo leer.
+ * Un error de lectura NUNCA frena el procesamiento: se contesta como siempre.
+ */
+const configuracionDeRespuesta = async (cuentaId: number): Promise<unknown> => {
+  try {
+    const { data, error } = await admin
+      .from("whatsapp_mensajes")
+      .select("activo, bienvenida, fuera_de_horario, usa_horario, horarios, zona_horaria")
+      .eq("cuenta_id", cuentaId)
+      .maybeSingle();
+    if (error) {
+      console.error("kapso-webhook.mensajes_no_leidos", errorSeguro(error));
+      return null;
+    }
+    return data ?? null;
+  } catch (error) {
+    console.error("kapso-webhook.mensajes_no_leidos", errorSeguro(error));
     return null;
   }
-  if (typeof data === "number") return data;
-
-  // Atajo de un solo número, declarado de forma explícita en los secretos
-  if (phoneNumberId && Deno.env.get("KAPSO_PHONE_NUMBER_ID") === phoneNumberId) {
-    const fija = Number.parseInt(Deno.env.get("KAPSO_CUENTA_ID") ?? "", 10);
-    if (Number.isFinite(fija)) return fija;
-    const { data: principal } = await admin.rpc("cuenta_principal");
-    return typeof principal === "number" ? principal : null;
-  }
-  return null;
 };
 
 /** Contesta por la API de Kapso. Un solo reintento si hay un envío en curso (409) o tope por minuto (429). */
@@ -170,151 +241,53 @@ const enviarTexto = async (phoneNumberId: string, telefono: string, texto: strin
   return false;
 };
 
-/** Guarda el mensaje (cliente + nota). Devuelve true solo si es un mensaje nuevo para la cuenta. */
-const registrarMensaje = async (cuentaId: number, m: MensajeEntrante): Promise<boolean> => {
-  const { data, error } = await admin.rpc("kapso_registrar_mensaje", {
-    p_cuenta: cuentaId,
-    p_telefono: m.telefono,
-    p_nombre: m.nombre,
-    p_texto: m.texto,
-    p_wamid: m.wamid,
-    p_fecha: m.fecha,
-  });
-  if (error) {
+/** Guarda el mensaje (cliente + nota). La base es idempotente por wamid: un reintento da «duplicado». */
+const registrarMensaje = async (cuentaId: number, m: MensajeEntrante): Promise<Registro> => {
+  try {
+    const { data, error } = await admin.rpc("kapso_registrar_mensaje", {
+      p_cuenta: cuentaId,
+      p_telefono: m.telefono,
+      p_nombre: m.nombre,
+      p_texto: m.texto,
+      p_wamid: m.wamid,
+      p_fecha: m.fecha,
+    });
+    if (error) {
+      console.error("kapso-webhook.registro_fallido", { error: errorSeguro(error) });
+      return "error";
+    }
+    const duplicado = (data as { duplicado?: unknown } | null)?.duplicado;
+    if (duplicado === true) return "duplicado";
+    if (duplicado === false) return "nuevo";
+    console.error("kapso-webhook.registro_respuesta_inesperada");
+    return "error";
+  } catch (error) {
     console.error("kapso-webhook.registro_fallido", { error: errorSeguro(error) });
-    return false;
+    return "error";
   }
-  // La función devuelve un objeto: lo que importa es que NO sea un duplicado
-  return (data as { duplicado?: boolean } | null)?.duplicado === false;
 };
 
 /** Marca al cliente «No enviar WhatsApp» en la base (etiqueta + nota). */
-const marcarBaja = async (cuentaId: number, telefono: string): Promise<boolean> => {
-  // La función de la base es idempotente: se reintenta una vez porque perder una baja es lo más grave
+const marcarBaja = async (cuentaId: number, telefono: string, limite: number): Promise<boolean> => {
+  // La función de la base es idempotente: se reintenta una vez (si queda tiempo) porque perder una baja es lo más grave
   for (let intento = 1; intento <= 2; intento++) {
-    const { data, error } = await admin.rpc("kapso_marcar_baja", { p_cuenta: cuentaId, p_telefono: telefono });
-    if (!error) return data === true;
-    console.error("kapso-webhook.baja_fallida", { intento, error: errorSeguro(error) });
+    if (intento === 2 && Date.now() > limite) break;
+    try {
+      const { data, error } = await admin.rpc("kapso_marcar_baja", { p_cuenta: cuentaId, p_telefono: telefono });
+      if (!error) {
+        if (data !== true) console.error("kapso-webhook.baja_sin_marcar");
+        return data === true;
+      }
+      console.error("kapso-webhook.baja_fallida", { intento, error: errorSeguro(error) });
+    } catch (error) {
+      console.error("kapso-webhook.baja_fallida", { intento, error: errorSeguro(error) });
+    }
   }
   return false;
 };
 
-/**
- * Procesa una entrega ya autenticada. Corre después de haber respondido 200: un error acá
- * solo se registra, nunca vuelve a Kapso (reintentaría una entrega que ya recibimos).
- */
-const procesar = async ({ evento, idempotencia, version, cuerpo }: Entrega) => {
-  const reservadas: string[] = [];
-  try {
-    const { mensajes, descartados } = leerEntrega(evento, cuerpo, Date.now());
-    if (!mensajes.length) {
-      // Estados (sent, delivered, read, failed) y conversaciones llegan siempre: no es un error
-      console.log("kapso-webhook.ignorado", { evento, version, motivos: descartados.slice(0, 3) });
-      return;
-    }
-
-    // 1) La misma entrega no se procesa dos veces (los reintentos de Kapso traen la misma clave)
-    const claveEntrega = `entrega:${idempotencia}`;
-    if (idempotencia) {
-      if (!(await esPrimeraVez(claveEntrega, evento, null))) {
-        console.log("kapso-webhook.entrega_repetida");
-        return;
-      }
-      reservadas.push(claveEntrega);
-    }
-
-    // 2) Ni el mismo mensaje, aunque llegue por otra entrega (por ejemplo, dos webhooks en el mismo número)
-    const nuevos: MensajeEntrante[] = [];
-    for (const m of mensajes) {
-      const clave = `recibido:${m.wamid}`;
-      if (await esPrimeraVez(clave, evento, null)) {
-        nuevos.push(m);
-        reservadas.push(clave);
-      }
-    }
-    if (!nuevos.length) {
-      console.log("kapso-webhook.mensajes_repetidos", { cantidad: mensajes.length });
-      return;
-    }
-
-    // 3) Cada mensaje queda como nota en el cliente de SU cuenta (un lote nunca mezcla cuentas)
-    const cuentas = new Map<string, number | null>();
-    const registrados: { cuentaId: number; mensaje: MensajeEntrante }[] = [];
-    // Todos los que tienen cuenta y teléfono, estuvieran o no ya guardados: una baja se procesa siempre
-    const atendibles: { cuentaId: number; mensaje: MensajeEntrante }[] = [];
-    const fallidos: string[] = [];
-    for (const m of nuevos) {
-      if (!cuentas.has(m.phoneNumberId)) cuentas.set(m.phoneNumberId, await cuentaDelNumero(m.phoneNumberId));
-      const cuentaId = cuentas.get(m.phoneNumberId) ?? null;
-      if (cuentaId === null) {
-        console.error("kapso-webhook.numero_sin_cuenta_vigente");
-        fallidos.push(`recibido:${m.wamid}`);
-        continue;
-      }
-      if (!m.telefono) {
-        // Cliente con username de WhatsApp: llega solo el BSUID y el CRM todavía no lo guarda
-        console.warn("kapso-webhook.sin_telefono", { conBsuid: !!m.bsuid });
-        continue;
-      }
-      try {
-        atendibles.push({ cuentaId, mensaje: m });
-        if (await registrarMensaje(cuentaId, m)) registrados.push({ cuentaId, mensaje: m });
-        else if (!pideBaja(m.texto)) fallidos.push(`recibido:${m.wamid}`);
-      } catch (error) {
-        // Un mensaje que falla no frena a los siguientes del lote
-        console.error("kapso-webhook.mensaje_fallido", errorSeguro(error));
-        fallidos.push(`recibido:${m.wamid}`);
-      }
-    }
-
-    // Lo que no se pudo guardar se suelta para poder reprocesarlo (Kapso no reintenta: ya se le dio 200)
-    if (fallidos.length) {
-      await soltar([...fallidos, ...(idempotencia ? [claveEntrega] : [])]);
-    }
-
-    // Con KAPSO_RESPUESTA_AUTOMATICA=no no se contesta nada, pero la baja se marca igual
-    const contestar = Deno.env.get("KAPSO_RESPUESTA_AUTOMATICA") !== "no";
-
-    // 4) Pedidos de baja: se marca al cliente y se le confirma. Se mira TODO mensaje de baja, también uno que
-    // ya estaba guardado (por ejemplo, si un intento anterior falló antes de marcarla): la base es idempotente
-    const conversaciones: { cuentaId: number; mensaje: MensajeEntrante }[] = [];
-    for (const r of atendibles) {
-      if (!pideBaja(r.mensaje.texto)) continue;
-      try {
-        const hecha = await marcarBaja(r.cuentaId, r.mensaje.telefono);
-        if (hecha && contestar) await enviarTexto(r.mensaje.phoneNumberId, r.mensaje.telefono, MENSAJE_BAJA);
-        if (!hecha) console.error("kapso-webhook.baja_sin_marcar");
-      } catch (error) {
-        console.error("kapso-webhook.baja_con_error", errorSeguro(error));
-      }
-    }
-    for (const r of registrados) if (!pideBaja(r.mensaje.texto)) conversaciones.push(r);
-    if (!contestar) return;
-
-    // 5) Una sola respuesta automática por cliente cada 30 minutos desde la última
-    const texto = Deno.env.get("KAPSO_MENSAJE_BIENVENIDA")?.trim() || MENSAJE_BIENVENIDA_POR_DEFECTO;
-    const porCliente = agruparPorCliente(conversaciones.map((c) => c.mensaje));
-    for (const [, grupo] of porCliente) {
-      const ultimo = grupo[grupo.length - 1];
-      const cuentaId = conversaciones.find((c) => c.mensaje === ultimo)!.cuentaId;
-      const clave = `respuesta:${cuentaId}:${ultimo.telefono}`;
-      try {
-        if (!(await reservarRespuesta(clave, cuentaId))) continue;
-        // Si el envío falla se suelta la reserva: el próximo mensaje del cliente vuelve a intentarlo
-        if (!(await enviarTexto(ultimo.phoneNumberId, ultimo.telefono, texto))) await soltar([clave]);
-      } catch (error) {
-        console.error("kapso-webhook.respuesta_fallida", errorSeguro(error));
-        await soltar([clave]).catch(() => undefined);
-      }
-    }
-  } catch (error) {
-    console.error("kapso-webhook.proceso_fallido", { evento, error: errorSeguro(error) });
-    // Algo inesperado: se sueltan las claves de esta entrega para no dar por visto lo que no se atendió
-    await soltar(reservadas).catch(() => undefined);
-  }
-};
-
 Deno.serve(async (req) => {
+  const inicio = Date.now();
   if (req.method === "OPTIONS") return responder("ok", 200);
   if (req.method !== "POST") return responder("method not allowed", 405);
 
@@ -337,14 +310,56 @@ Deno.serve(async (req) => {
     return responder("invalid signature", 401);
   }
 
-  const entrega: Entrega = {
-    evento: req.headers.get("X-Webhook-Event") ?? "desconocido",
-    idempotencia: req.headers.get("X-Idempotency-Key") ?? "",
-    version: req.headers.get("X-Webhook-Payload-Version") ?? "",
-    cuerpo: new TextDecoder().decode(crudo),
-  };
+  const evento = req.headers.get("X-Webhook-Event") ?? "desconocido";
+  const idempotencia = req.headers.get("X-Idempotency-Key") ?? "";
+  const version = req.headers.get("X-Webhook-Payload-Version") ?? "";
 
-  // Responde 200 ya y sigue procesando en segundo plano
-  EdgeRuntime.waitUntil(procesar(entrega));
+  let resultado: ResultadoRegistro;
+  try {
+    const { mensajes, descartados } = leerEntrega(evento, new TextDecoder().decode(crudo), Date.now());
+    if (!mensajes.length) {
+      // Estados (sent, delivered, read, failed) y conversaciones llegan siempre: no es un error
+      console.log("kapso-webhook.ignorado", { evento, version, motivos: descartados.slice(0, 3) });
+      return responder("ok", 200);
+    }
+    resultado = await registrarEntrega(mensajes, idempotencia, inicio + PRESUPUESTO_MS, {
+      entregaYaProcesada,
+      anotarEntrega: async (clave) => {
+        await esPrimeraVez(clave, evento, null);
+      },
+      cuentaDelNumero,
+      registrarMensaje,
+      marcarBaja,
+      ahora: Date.now,
+      aviso,
+    });
+  } catch (error) {
+    console.error("kapso-webhook.proceso_fallido", { evento, error: errorSeguro(error) });
+    return responder("error", 500);
+  }
+
+  // Los envíos van en segundo plano. Lo ya guardado se contesta aunque la entrega falle: el reintento lo ve
+  // como duplicado y no lo contesta otra vez. Con KAPSO_RESPUESTA_AUTOMATICA=no no se envía nada.
+  if (
+    Deno.env.get("KAPSO_RESPUESTA_AUTOMATICA") !== "no" &&
+    (resultado.bajas.length > 0 || resultado.conversaciones.length > 0)
+  ) {
+    EdgeRuntime.waitUntil(
+      contestar(
+        resultado,
+        { reservarVentana, soltar, configuracion: configuracionDeRespuesta, enviar: enviarTexto, aviso },
+        {
+          textoPorDefecto: Deno.env.get("KAPSO_MENSAJE_BIENVENIDA")?.trim() || MENSAJE_BIENVENIDA_POR_DEFECTO,
+          mensajeBaja: MENSAJE_BAJA,
+          ahora: new Date(),
+        },
+      ).catch((error) => console.error("kapso-webhook.respuesta_fallida", errorSeguro(error))),
+    );
+  }
+
+  if (resultado.status === 500) {
+    console.error("kapso-webhook.entrega_fallida: Kapso la va a reintentar", { evento, ms: Date.now() - inicio });
+    return responder("error", 500);
+  }
   return responder("ok", 200);
 });

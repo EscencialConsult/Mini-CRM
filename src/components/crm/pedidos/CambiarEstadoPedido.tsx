@@ -145,9 +145,12 @@ export const CambiarEstadoPedido = ({ pedido }: { pedido: Pedido }) => {
       setPendiente(null);
       void refrescar();
     },
-    onError: () =>
+    // La base explica el motivo en español («Falta la dirección de entrega»…): se muestra ese
+    onError: (error) =>
       notify(
-        "No se pudo cambiar el estado del pedido. Revisá que siga existiendo y probá de nuevo.",
+        error instanceof Error && error.message
+          ? error.message
+          : "No se pudo cambiar el estado del pedido. Revisá que siga existiendo y probá de nuevo.",
         { type: "error" },
       ),
   });

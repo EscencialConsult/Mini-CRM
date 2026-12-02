@@ -5,7 +5,7 @@ import { AutocompleteInput } from "@/components/admin/autocomplete-input";
 import { ReferenceInput } from "@/components/admin/reference-input";
 import { TextInput } from "@/components/admin/text-input";
 
-import { ClienteRapidoCrear } from "../clientes/ClienteRapidoCrear";
+import { useCrearClienteRapido } from "../clientes/useCrearClienteRapido";
 import type { Oportunidad, TipoActividad } from "../domain/types";
 import { useModulos } from "../providers/authProvider";
 import { SelectInputOpcional } from "../shared/SelectInputOpcional";
@@ -51,6 +51,7 @@ export const ActividadInputs = ({ clienteFijo }: ActividadInputsProps) => {
   const tipo = useWatch({ name: "tipo" }) as TipoActividad | undefined;
   const esNota = tipo === "nota";
   const conOportunidades = useModulos().tiene("oportunidades");
+  const crearCliente = useCrearClienteRapido();
 
   return (
     <>
@@ -90,9 +91,7 @@ export const ActividadInputs = ({ clienteFijo }: ActividadInputsProps) => {
                 label="Cliente"
                 optionText="nombre_completo"
                 validate={required()}
-                create={<ClienteRapidoCrear />}
-                createItemLabel={(texto) => `+ Crear cliente "${texto}"`}
-                createLabel="+ Crear cliente nuevo"
+                {...crearCliente}
               />
             </ReferenceInput>
           )}

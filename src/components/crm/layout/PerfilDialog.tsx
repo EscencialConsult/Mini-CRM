@@ -13,6 +13,7 @@ import { nombreDe, ROLES } from "../domain/options";
 import type { Usuario } from "../domain/types";
 import { validarClave } from "../domain/validators";
 import { invalidarPerfil, useCrmIdentity } from "../providers/authProvider";
+import { textoDeErrorDeLaBase } from "../providers/dataProvider";
 import { getSupabaseClient } from "../providers/supabase";
 import { RecordDialog } from "../shared/RecordDialog";
 import { SeccionDosPasos } from "./SeccionDosPasos";
@@ -29,6 +30,26 @@ interface CambioClave {
 
 const mensajeDe = (error: unknown): string =>
   error instanceof Error ? error.message : "No se pudo completar la operación";
+
+/** Supabase Auth contesta en inglés: se traduce por código. */
+const mensajeDeErrorClave = (error: {
+  code?: string;
+  message?: string;
+}): string => {
+  if (error.code === "same_password") {
+    return "Elegí una contraseña distinta de la que ya tenés.";
+  }
+  if (error.code === "weak_password") {
+    return "La contraseña es demasiado débil. Probá con una más larga.";
+  }
+  if (error.code === "reauthentication_needed") {
+    return "Por seguridad, cerrá sesión, volvé a entrar y cambiá la contraseña enseguida.";
+  }
+  if (/failed to fetch|network/i.test(error.message ?? "")) {
+    return "No hay conexión con el servidor. Revisá tu internet y probá de nuevo.";
+  }
+  return "No se pudo cambiar la contraseña. Probá de nuevo.";
+};
 
 const coincideConClave = (valor: unknown, valores: Partial<CambioClave>) =>
   valor === valores.password ? undefined : "Las contraseñas no coinciden";
@@ -47,7 +68,11 @@ const SeccionDatos = ({ usuario }: { usuario: Usuario }) => {
           apellido: datos.apellido.trim(),
         })
         .eq("id", usuario.id);
-      if (error) throw new Error(error.message);
+      if (error) {
+        throw new Error(
+          textoDeErrorDeLaBase(error, "No se pudieron guardar tus datos"),
+        );
+      }
     },
     onSuccess: async () => {
       invalidarPerfil();
@@ -97,7 +122,7 @@ const SeccionClave = () => {
       const { error } = await getSupabaseClient().auth.updateUser({
         password: valores.password,
       });
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(mensajeDeErrorClave(error));
     },
     onSuccess: () => {
       notify("Contraseña actualizada", { type: "success" });
@@ -145,7 +170,11 @@ const SeccionClave = () => {
 /** Perfil propio: nombre, apellido y contraseña. */
 export const PerfilDialog = ({ onClose }: { onClose: () => void }) => {
   const { identity } = useCrmIdentity();
-  const { data: usuario } = useGetOne<Usuario>(
+  const {
+    data: usuario,
+    isError,
+    refetch,
+  } = useGetOne<Usuario>(
     "usuarios",
     { id: identity?.id ?? "" },
     { enabled: Boolean(identity) },
@@ -171,6 +200,18 @@ export const PerfilDialog = ({ onClose }: { onClose: () => void }) => {
               </>
             )}
           </>
+        ) : isError ? (
+          <div role="alert" className="space-y-3 text-sm">
+            <p>No se pudieron cargar tus datos.</p>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-10"
+              onClick={() => void refetch()}
+            >
+              Reintentar
+            </Button>
+          </div>
         ) : (
           <div className="space-y-3" aria-busy="true">
             <Skeleton className="h-10 w-full" />

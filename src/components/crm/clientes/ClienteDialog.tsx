@@ -63,6 +63,7 @@ const CambiarEstadoButton = ({ cliente }: { cliente: Cliente }) => {
       type="button"
       variant="outline"
       size="sm"
+      className="min-h-10"
       loading={isPending}
       onClick={alternar}
     >
@@ -126,7 +127,9 @@ const Contenido = ({ onClose }: { onClose: () => void }) => {
           )}
         </TabsList>
         <TabsContent value="datos" className="flex min-h-0 flex-col">
+          {/* Dar de baja o reactivar refresca el cliente: sin conservarCambios se pierde lo escrito */}
           <RecordForm
+            conservarCambios
             onCancel={onClose}
             footerActions={
               esAdministrador && (
@@ -135,7 +138,7 @@ const Contenido = ({ onClose }: { onClose: () => void }) => {
                   id={cliente.id}
                   previousData={cliente}
                   descripcion={`al cliente ${cliente.nombre_completo}`}
-                  consecuencia="También se eliminan todas sus oportunidades y tareas."
+                  consecuencia="También se eliminan sus oportunidades, ventas, pedidos y tareas."
                   onDeleted={onClose}
                 />
               )

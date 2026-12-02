@@ -57,6 +57,7 @@ import {
   newLandingSection,
 } from "./landingSections";
 import { placeCaret, useLandingCanvasFrame } from "./useLandingCanvasFrame";
+import { useProductosSinStock } from "./useProductosSinStock";
 
 const DEVICE_WIDTHS = { desktop: 1280, mobile: 390 } as const;
 type Device = keyof typeof DEVICE_WIDTHS;
@@ -122,7 +123,12 @@ export const LandingCanvas = ({
 }) => {
   const translate = useTranslate();
   const notify = useNotify();
-  const [device, setDevice] = useState<Device>("desktop");
+  // On a phone the desktop preview is unreadable (scaled to ~0.27): start with the phone one
+  const [device, setDevice] = useState<Device>(() =>
+    typeof window !== "undefined" && window.innerWidth < 768
+      ? "mobile"
+      : "desktop",
+  );
   const [paneRef, pane] = useElementSize();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = useState<Document | null>(null);
@@ -131,19 +137,23 @@ export const LandingCanvas = ({
   // The order block of the preview shows the real products, read through the
   // CRM (no public RPC is opened for it)
   const { activos, isPending: cargandoProductos, hayError } = useProductos();
+  // Como la página publicada: lo que controla stock y no tiene, no se lista
+  const sinStock = useProductosSinStock();
   const productos = useMemo<ProductosVistaPrevia>(() => {
     if (cargandoProductos) return { estado: "cargando" };
     if (hayError) return { estado: "error" };
     return {
       estado: "listo",
-      lista: activos.map(({ id, nombre, descripcion, precio }) => ({
-        id,
-        nombre,
-        descripcion: descripcion ?? undefined,
-        precio,
-      })),
+      lista: activos
+        .filter(({ id }) => !sinStock.has(id))
+        .map(({ id, nombre, descripcion, precio }) => ({
+          id,
+          nombre,
+          descripcion: descripcion ?? undefined,
+          precio,
+        })),
     };
-  }, [activos, cargandoProductos, hayError]);
+  }, [activos, cargandoProductos, hayError, sinStock]);
   const html = useMemo(
     () =>
       renderLandingPage(content, {
@@ -483,7 +493,7 @@ export const LandingCanvas = ({
                   key={option}
                   type="button"
                   size="icon"
-                  className="size-7"
+                  className="size-10"
                   variant={device === option ? "secondary" : "ghost"}
                   aria-pressed={device === option}
                   aria-label={t(option)}

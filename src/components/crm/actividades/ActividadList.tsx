@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-import { formatFechaHora } from "../domain/format";
+import { formatFechaHora, formatNumero } from "../domain/format";
 import { TIPOS_ACTIVIDAD } from "../domain/options";
 import type { Actividad } from "../domain/types";
 import { useCrmIdentity } from "../providers/authProvider";
@@ -120,7 +120,7 @@ const SELECCION: SeleccionLista<Actividad> = {
   etiqueta: (cantidad) =>
     cantidad === 1
       ? "1 tarea seleccionada"
-      : `${cantidad} tareas seleccionadas`,
+      : `${formatNumero(cantidad)} tareas seleccionadas`,
   acciones: (seleccionadas, limpiar) => (
     <AccionesSeleccionTareas seleccionadas={seleccionadas} limpiar={limpiar} />
   ),

@@ -34,7 +34,7 @@ export const PRESET_QUESTIONS: PresetQuestion[] = [
   },
   {
     key: "mode",
-    label: "¿Cómo prefieres cursar?",
+    label: "¿Cómo preferís cursar?",
     type: "radio",
     target: "answer",
     options: ["En línea", "Presencial", "Todavía no lo sé"],

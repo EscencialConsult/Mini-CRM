@@ -12,6 +12,14 @@ const MAX_HISTORIAL = 8;
 // Workspace de la cuenta de Anthropic (no es secreto; la clave sí lo es).
 const WORKSPACE_ID = "wrkspc_012ioERRFCXomBbjUjnGv6bD";
 const MAX_VUELTAS = 5;
+// Cada llamada a Anthropic tiene su timeout, y todas juntas un tope que queda bajo el límite de 60 s de las
+// Netlify Functions sincrónicas (no configurable), con margen para las consultas a la base y la respuesta.
+const TIMEOUT_ANTHROPIC_MS = 20_000;
+const PRESUPUESTO_MS = 45_000;
+// Con 3 s o menos no se empieza otra vuelta: no alcanzaría para una respuesta útil.
+const MINIMO_POR_VUELTA_MS = 3_000;
+// Respuestas cortas. Con el pensamiento apagado (ver la llamada) todo el cupo es para la respuesta.
+const MAX_TOKENS = 1000;
 const MAX_MENSAJES = 20;
 const MAX_CARACTERES = 2000;
 // 20 mensajes de 2000 caracteres, con margen para el formato JSON
@@ -156,16 +164,26 @@ const consultar = async <T = unknown>(
   return { filas: (await res.json()) as T[], total: Number.isFinite(total) ? total : null };
 };
 
-// Error de un alta: guarda el motivo que devolvió la base para poder mostrárselo a quien lo pidió.
+// Error de un alta: guarda solo el estado HTTP y el código de PostgreSQL. El cuerpo del error de PostgREST
+// (message/details) puede repetir los datos de la fila (nombre, teléfono): no se registra ni se muestra.
 class ErrorAlta extends Error {
   constructor(
     readonly estado: number,
-    readonly detalle: string,
-    mensaje: string,
+    readonly codigo: string,
+    tabla: string,
   ) {
-    super(mensaje);
+    super(`alta en ${tabla} falló (${estado}, código ${codigo || "sin código"})`);
   }
 }
+
+// Lo que ve la persona según el código de la base; nunca el texto crudo del error.
+const MOTIVO_POR_CODIGO: Record<string, string> = {
+  "23505": "ya existe un registro con esos datos",
+  "23514": "hay un dato inválido",
+  "23502": "falta un dato obligatorio",
+  "22001": "un dato es demasiado largo",
+  "42501": "no tenés permiso para hacer esa alta",
+};
 
 // ¿Tiene este usuario el módulo (en el plan de su cuenta y asignado a él)? Lo decide la base.
 const tieneModulo = async (ctx: Contexto, modulo: string): Promise<boolean> => {
@@ -206,14 +224,14 @@ const insertar = async <T>(ctx: Contexto, tabla: string, fila: Record<string, un
     body: JSON.stringify(fila),
   });
   if (!res.ok) {
-    const cuerpo = await res.text();
-    let detalle = "";
+    let codigo = "";
     try {
-      detalle = String((JSON.parse(cuerpo) as { message?: unknown }).message ?? "");
+      const c = (JSON.parse(await res.text()) as { code?: unknown }).code;
+      codigo = typeof c === "string" ? c.slice(0, 10) : "";
     } catch {
-      // la respuesta no era JSON: queda solo el registro del error
+      // la respuesta no era JSON: queda sin código
     }
-    throw new ErrorAlta(res.status, detalle, `alta en ${tabla} falló (${res.status}): ${cuerpo}`);
+    throw new ErrorAlta(res.status, codigo, tabla);
   }
   const [creada] = (await res.json()) as T[];
   return creada;
@@ -435,6 +453,7 @@ const validarMensajes = (valor: unknown): Mensaje[] | null => {
 };
 
 export default async (req: Request): Promise<Response> => {
+  const inicio = Date.now();
   if (req.method !== "POST") return json({ error: "Método no permitido" }, 405);
 
   const supabaseUrl = process.env.VITE_SUPABASE_URL;
@@ -486,10 +505,13 @@ export default async (req: Request): Promise<Response> => {
       await registrarProspecto(ctx, datos, id);
       return json({ respuesta: `Listo: registré a ${datos.nombre} como prospecto con interés en el producto del catálogo que confirmaste.` });
     } catch (error) {
-      console.error("Alta de prospecto falló", error);
-      // Un rechazo de validación de la base (4xx) trae el motivo: se muestra tal cual
-      if (error instanceof ErrorAlta && error.estado >= 400 && error.estado < 500 && error.detalle) {
-        return json({ error: `No se pudo registrar el prospecto: ${error.detalle}` }, 422);
+      if (error instanceof ErrorAlta) {
+        // Solo estado y código: el cuerpo del error puede traer datos personales
+        console.error("Alta de prospecto falló", { estado: error.estado, codigo: error.codigo });
+        const motivo = MOTIVO_POR_CODIGO[error.codigo];
+        if (motivo) return json({ error: `No se pudo registrar el prospecto: ${motivo}.` }, 422);
+      } else {
+        console.error("Alta de prospecto falló", error instanceof Error ? error.message : "error desconocido");
       }
       return json({ error: "No se pudo registrar el prospecto. Revisá los datos e intentá de nuevo." }, 500);
     }
@@ -524,28 +546,50 @@ export default async (req: Request): Promise<Response> => {
   const conversacion: Mensaje[] = [...mensajes];
 
   for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
-    const res = await fetch(ANTHROPIC_URL, {
-      method: "POST",
-      headers: {
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "anthropic-workspace-id": WORKSPACE_ID,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model: MODELO,
-        max_tokens: 600,
-        system,
-        tools: herramientas,
-        messages: conversacion,
-      }),
-    });
+    const restante = inicio + PRESUPUESTO_MS - Date.now();
+    if (restante < MINIMO_POR_VUELTA_MS) break;
+    let res: Response;
+    try {
+      res = await fetch(ANTHROPIC_URL, {
+        method: "POST",
+        headers: {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+          "anthropic-workspace-id": WORKSPACE_ID,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          model: MODELO,
+          max_tokens: MAX_TOKENS,
+          // En Haiku 5.5 el pensamiento adaptativo viene prendido y gasta de max_tokens. Se apaga: con el
+          // esfuerzo por defecto (medium) el modelo lo acepta (solo lo rechaza con esfuerzo xhigh o max).
+          thinking: { type: "disabled" },
+          system,
+          tools: herramientas,
+          messages: conversacion,
+        }),
+        signal: AbortSignal.timeout(Math.min(TIMEOUT_ANTHROPIC_MS, restante)),
+      });
+    } catch (error) {
+      // Timeout o red cortada
+      console.error("Anthropic no respondió", error instanceof Error ? error.name : "error");
+      return json({ error: "El asistente tardó demasiado en responder. Probá de nuevo en un momento." }, 504);
+    }
     if (!res.ok) {
-      console.error("Anthropic respondió", res.status, await res.text());
+      console.error("Anthropic respondió", res.status, await res.text().catch(() => ""));
       return json({ error: "El asistente no está disponible en este momento" }, 502);
     }
 
     const data = (await res.json()) as { content: Bloque[]; stop_reason: string };
+
+    // Cortado por max_tokens: un tool_use puede venir a medio armar, así que no se ejecuta nada
+    // ni se toma como respuesta final
+    if (data.stop_reason === "max_tokens") {
+      console.error("Asistente: respuesta cortada por max_tokens", { vuelta });
+      return json({
+        respuesta: "La respuesta salió demasiado larga y quedó cortada. Probá con una pregunta más específica.",
+      });
+    }
 
     if (data.stop_reason !== "tool_use") {
       const respuesta = data.content

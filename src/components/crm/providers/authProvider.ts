@@ -58,7 +58,11 @@ const NIVELES_DEL_PERFIL: Niveles = {
 //   2. lo de siempre
 const COLUMNAS_CUENTA = "id, nombre, activa, modulos, max_usuarios";
 const NIVELES_DE_LA_CUENTA: Niveles = {
-  columnas: [`${COLUMNAS_CUENTA}, prueba_hasta`, COLUMNAS_CUENTA],
+  columnas: [
+    `${COLUMNAS_CUENTA}, prueba_hasta, marca_color, marca_logo`,
+    `${COLUMNAS_CUENTA}, prueba_hasta`,
+    COLUMNAS_CUENTA,
+  ],
   nivel: 0,
   probarDeNuevoEn: 0,
 };
@@ -189,8 +193,13 @@ export const getAuthProvider = (): AuthProvider => {
     },
     checkAuth: async (params) => {
       await base.checkAuth(params);
-      // Un usuario dado de baja pierde el acceso en la siguiente navegación
-      const perfil = await getPerfil();
+      // Un usuario dado de baja pierde el acceso en la siguiente navegación.
+      // Un corte de red de un instante no lo saca del CRM: se reintenta un par de veces antes
+      let perfil = await getPerfil();
+      for (let intento = 1; !perfil && intento <= 2; intento++) {
+        await new Promise((listo) => setTimeout(listo, 800 * intento));
+        perfil = await getPerfil();
+      }
       if (!perfil || !perfil.activo) {
         throw new Error("ra.auth.auth_check_error");
       }

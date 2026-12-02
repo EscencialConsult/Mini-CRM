@@ -141,7 +141,7 @@ export const LineasProductosInput = () => {
               type="button"
               variant="ghost"
               size="icon"
-              className="mt-6 shrink-0 text-muted-foreground hover:text-destructive"
+              className="mt-6 size-10 shrink-0 text-muted-foreground hover:text-destructive"
               aria-label={`Quitar el producto ${indice + 1}`}
               onClick={() => remove(indice)}
             >
@@ -196,6 +196,7 @@ export const LineasProductosInput = () => {
           type="button"
           variant="outline"
           size="sm"
+          className="min-h-10"
           onClick={() => append({ ...LINEA_VACIA })}
         >
           <Plus />

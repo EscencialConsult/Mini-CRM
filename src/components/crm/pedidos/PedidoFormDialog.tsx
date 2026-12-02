@@ -12,7 +12,7 @@ import {
   ENTREGA_A_COORDINAR,
   ENTREGAS_PEDIDO_CON_COORDINAR,
 } from "../domain/options";
-import { ClienteRapidoCrear } from "../clientes/ClienteRapidoCrear";
+import { useCrearClienteRapido } from "../clientes/useCrearClienteRapido";
 import type { Cliente, EntregaPedido, Pedido } from "../domain/types";
 import { LINEA_VACIA } from "../oportunidades/lineasProductos";
 import { LineasProductosInput } from "../oportunidades/LineasProductosInput";
@@ -50,6 +50,7 @@ const useDireccionSugerida = (entrega: EntregaPedido | null | undefined) => {
 };
 
 const CamposPedido = () => {
+  const crearCliente = useCrearClienteRapido();
   const entrega = useWatch({ name: "tipo_entrega" }) as
     EntregaPedido | null | undefined;
   const direccionDelCliente = useDireccionSugerida(entrega);
@@ -67,9 +68,7 @@ const CamposPedido = () => {
             label="Cliente"
             optionText="nombre_completo"
             validate={required()}
-            create={<ClienteRapidoCrear />}
-            createItemLabel={(texto) => `+ Crear cliente "${texto}"`}
-            createLabel="+ Crear cliente nuevo"
+            {...crearCliente}
           />
         </ReferenceInput>
         <RadioButtonGroupInput

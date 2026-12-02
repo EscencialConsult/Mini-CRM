@@ -14,6 +14,7 @@ import {
 } from "../domain/validators";
 import { Wordmark } from "../layout/Wordmark";
 import { FondoLogin } from "./FondoLogin";
+import { mensajeDeLogin } from "./mensajes";
 
 /** Inicio de sesión con email y contraseña (las cuentas las crea un administrador). */
 export const LoginPage = ({ redirectTo }: { redirectTo?: string }) => {
@@ -27,12 +28,8 @@ export const LoginPage = ({ redirectTo }: { redirectTo?: string }) => {
     try {
       await login(valores, redirectTo);
     } catch (error) {
-      notify(
-        error instanceof Error && error.message
-          ? error.message
-          : "ra.auth.sign_in_error",
-        { type: "error" },
-      );
+      // Supabase contesta en inglés: se traduce a algo que la persona entienda
+      notify(mensajeDeLogin(error), { type: "error" });
     } finally {
       setEnviando(false);
     }
@@ -123,6 +120,10 @@ export const LoginPage = ({ redirectTo }: { redirectTo?: string }) => {
               Ingresar
             </Button>
           </Form>
+          <p className="mt-6 text-sm text-muted-foreground">
+            ¿Olvidaste tu contraseña? Pedile al administrador de tu cuenta que
+            te asigne una nueva: al entrar vas a poder elegir la tuya.
+          </p>
         </section>
       </div>
       <Notification />

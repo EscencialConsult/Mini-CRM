@@ -1,14 +1,20 @@
 import { Download } from "lucide-react";
-import { downloadCSV, useListContext, useNotify } from "ra-core";
+import {
+  downloadCSV,
+  useDataProvider,
+  useListContext,
+  useNotify,
+} from "ra-core";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
-import { formatFecha, formatMoneda, hoyIso } from "../domain/format";
+import { aIsoFecha, formatFecha, formatMoneda, hoyIso } from "../domain/format";
 import type { Oportunidad } from "../domain/types";
 import { useModulos } from "../providers/authProvider";
 import { CrmList, type ColumnaLista } from "../shared/CrmList";
 import { celdaCsv } from "../shared/csv";
+import { traerTodo } from "../shared/traerTodo";
 
 const columnas: ColumnaLista<Oportunidad>[] = [
   {
@@ -85,7 +91,11 @@ const COLUMNAS_CSV: [string, (venta: Oportunidad) => unknown][] = [
   ["Importe", (venta) => Number(venta.importe_estimado)],
   ["Canal", (venta) => venta.canal_nombre],
   ["Responsables", (venta) => venta.asignado_nombre],
-  ["Fecha de alta", (venta) => venta.creado_en?.slice(0, 10)],
+  // En la fecha de Argentina: slice(0, 10) tomaba la de UTC (una venta de las 22 h caía al día siguiente)
+  [
+    "Fecha de alta",
+    (venta) => (venta.creado_en ? aIsoFecha(new Date(venta.creado_en)) : ""),
+  ],
 ];
 
 const aCsv = (ventas: Oportunidad[]): string =>
@@ -96,20 +106,28 @@ const aCsv = (ventas: Oportunidad[]): string =>
     ),
   ].join("\r\n");
 
-const MAXIMO_EXPORTADO = 5000;
-
-/** Descarga las ventas del listado (con filtros, búsqueda y orden) en CSV. */
-const ExportarCsv = () => {
-  const { getData, total } = useListContext<Oportunidad>();
+/**
+ * Descarga las ventas del listado (con filtros, búsqueda y orden) en CSV. Se piden de a 1.000 (traerTodo): un
+ * solo pedido grande se cortaba en silencio en 1.000 filas.
+ */
+const ExportarCsv = ({ filtro }: { filtro: Record<string, unknown> }) => {
+  const { filterValues, sort, total } = useListContext<Oportunidad>();
+  const dataProvider = useDataProvider();
   const notify = useNotify();
   const [exportando, setExportando] = useState(false);
 
   const exportar = async () => {
-    if (!getData) return;
     setExportando(true);
     try {
-      const ventas = await getData({ maxResults: MAXIMO_EXPORTADO });
-      downloadCSV(aCsv(ventas), `ventas-${hoyIso()}`);
+      const ventas = await traerTodo<Oportunidad>(dataProvider, "ventas", {
+        sort,
+        filter: { ...filterValues, ...filtro },
+      });
+      // Con BOM: sin él, Excel en Windows lee el UTF-8 como ANSI («GÃ³mez»)
+      downloadCSV(
+        String.fromCharCode(0xfeff) + aCsv(ventas),
+        `ventas-${hoyIso()}`,
+      );
     } catch {
       notify("No se pudo exportar el listado", { type: "error" });
     } finally {
@@ -145,7 +163,7 @@ export const VentasListado = ({
       sort={{ field: "fecha_cierre", order: "DESC" }}
       filter={filtro}
       buscar="Buscar por producto o cliente"
-      acciones={<ExportarCsv />}
+      acciones={<ExportarCsv filtro={filtro} />}
       columnas={columnas}
       tituloFila={(venta) => venta.producto_servicio}
       // Sin Tablero no se edita: la fila no abre nada. Una venta de pedido se

@@ -63,6 +63,25 @@ export const useStockApi = () => {
         await refrescar();
         return resultado;
       },
+      /**
+       * Corrige el stock con un recuento (el archivo manda): hasta 500 productos por llamada.
+       * Devuelve cuántos corrigió, cuántos ya estaban igual y los que no se pudieron aplicar.
+       */
+      recontar: async (
+        items: {
+          producto_id: number;
+          cantidad: number;
+          minimo: number | null;
+        }[],
+      ) => {
+        const r = await dataProvider.rpc<{
+          procesados: number;
+          sin_cambios: number;
+          errores: { producto_id: number | null; motivo: string }[];
+        }>("stock_recontar", { p_items: items });
+        await refrescar();
+        return r;
+      },
       /** Empieza (o deja) de controlar el stock de un producto y fija su mínimo. */
       configurar: async (
         producto: number,

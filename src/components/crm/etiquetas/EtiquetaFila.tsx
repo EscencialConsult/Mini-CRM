@@ -38,7 +38,7 @@ const SelectorColor = ({
           type="button"
           variant="ghost"
           size="icon"
-          className="size-8 shrink-0"
+          className="size-10 shrink-0"
           aria-label={`Color de «${etiqueta.nombre}»: ${nombreDe(COLORES_ETIQUETA, etiqueta.color)}. Cambiar`}
         >
           <span
@@ -198,7 +198,7 @@ export const EtiquetaFila = ({ etiqueta }: { etiqueta: Etiqueta }) => {
         type="button"
         variant="ghost"
         size="icon"
-        className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+        className="size-10 shrink-0 text-muted-foreground hover:text-destructive"
         aria-label={`Eliminar la etiqueta «${etiqueta.nombre}»`}
         onClick={() => setBorrando(true)}
       >

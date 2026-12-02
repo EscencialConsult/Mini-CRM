@@ -76,10 +76,21 @@ export const diferencia = (
   cantidad: number,
 ): number => stockResultante(actual, tipo, cantidad) - actual;
 
-/** Acepta «12», «12,5» y «12.5»; devuelve null si no es un número válido. */
+/**
+ * Una cantidad escrita en es-AR, con el mismo criterio que el recuento por archivo (leerNumero): la coma es el
+ * decimal y el punto separa miles («1.250» = 1250, «1.250,5» = 1250,5). Sin coma, un punto seguido de 1 o 2
+ * cifras es decimal («12.5»). Hasta 2 decimales; null si no es un número válido.
+ */
 export const leerCantidad = (texto: string): number | null => {
-  const limpio = texto.trim().replace(",", ".");
-  if (!limpio || !/^-?\d+(\.\d{1,2})?$/.test(limpio)) return null;
+  const t = texto.trim().replace(/\s+/g, "");
+  let limpio: string | null = null;
+  if (/^-?(\d+|[1-9]\d{0,2}(\.\d{3})+)(,\d{1,2})?$/.test(t)) {
+    // Coma decimal (opcional) y puntos de miles en grupos de tres
+    limpio = t.replace(/\./g, "").replace(",", ".");
+  } else if (/^-?\d+\.\d{1,2}$/.test(t)) {
+    limpio = t;
+  }
+  if (limpio === null) return null;
   const n = Number(limpio);
   // La base guarda hasta 10 dígitos enteros: más que eso es un error de tipeo
   return Number.isFinite(n) && Math.abs(n) < 1_000_000_000 ? n : null;

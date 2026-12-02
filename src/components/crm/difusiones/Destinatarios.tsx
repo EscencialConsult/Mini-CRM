@@ -155,7 +155,7 @@ export const SumarConsentimiento = ({
     return (
       <Button
         variant="link"
-        className="h-auto min-h-10 justify-start p-0 text-sm"
+        className="h-auto min-h-10 justify-start p-0 text-left text-sm whitespace-normal"
         onClick={() => setAbierto(true)}
       >
         ¿Tus clientes ya aceptaron recibir mensajes? Marcalos de una vez

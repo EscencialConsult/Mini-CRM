@@ -10,7 +10,7 @@ import { SelectInput } from "@/components/admin/select-input";
 import { TextInput } from "@/components/admin/text-input";
 
 import { CanalInput } from "../canales/CanalInput";
-import { ClienteRapidoCrear } from "../clientes/ClienteRapidoCrear";
+import { useCrearClienteRapido } from "../clientes/useCrearClienteRapido";
 import {
   ETAPAS,
   MOTIVOS_PERDIDA,
@@ -50,6 +50,7 @@ const useCanalDelCliente = () => {
 
 /** Campos de la oportunidad (alta y edición). Va dentro de un <Form>. */
 export const OportunidadInputs = ({ clienteFijo }: OportunidadInputsProps) => {
+  const crearCliente = useCrearClienteRapido();
   const { setValue } = useFormContext();
   const resultado = useWatch({ name: "resultado" }) as Resultado | undefined;
   const cerrada = resultado !== undefined && resultado !== "abierta";
@@ -70,9 +71,7 @@ export const OportunidadInputs = ({ clienteFijo }: OportunidadInputsProps) => {
                 label="Cliente"
                 optionText="nombre_completo"
                 validate={required()}
-                create={<ClienteRapidoCrear />}
-                createItemLabel={(texto) => `+ Crear cliente "${texto}"`}
-                createLabel="+ Crear cliente nuevo"
+                {...crearCliente}
               />
             </ReferenceInput>
           )}

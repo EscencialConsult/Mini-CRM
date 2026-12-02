@@ -1,10 +1,19 @@
-import { History, PackagePlus, Settings2 } from "lucide-react";
+import {
+  FileUp,
+  History,
+  PackagePlus,
+  ScanBarcode,
+  Settings2,
+} from "lucide-react";
+import { useNotify } from "ra-core";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 import { formatFecha, formatMoneda, formatNumero } from "../domain/format";
+import { useCrmDataProvider } from "../providers/dataProvider";
 import { Pill } from "../shared/badges";
 import {
   CrmList,
@@ -17,6 +26,7 @@ import {
   MovimientoDialog,
 } from "./Dialogos";
 import { ESTADOS_STOCK, textoUnidades } from "./logica";
+import { RecuentoDialog } from "./recuento/RecuentoDialog";
 import { useResumenGeneral, type ProductoStock } from "./useStock";
 
 type Dialogo = {
@@ -188,6 +198,85 @@ const crearColumnas = (
   },
 ];
 
+/**
+ * Para el lector de códigos de barras (escribe el código y aprieta Enter) o para tipearlo: abre el
+ * producto para anotar un movimiento, o para empezar a controlarlo si todavía no lo hace.
+ */
+const BuscarCodigo = ({ abrir }: { abrir: (dialogo: Dialogo) => void }) => {
+  const dataProvider = useCrmDataProvider();
+  const notify = useNotify();
+  const [codigo, setCodigo] = useState("");
+  const [buscando, setBuscando] = useState(false);
+
+  const buscar = async () => {
+    const limpio = codigo.trim();
+    if (!limpio || buscando) return;
+    setBuscando(true);
+    try {
+      let hallados: ProductoStock[] = [];
+      for (const campo of ["codigo_barras", "codigo"] as const) {
+        const { data } = await dataProvider.getList<ProductoStock>("stock", {
+          pagination: { page: 1, perPage: 6 },
+          sort: { field: "nombre", order: "ASC" },
+          filter: { [campo]: limpio },
+        });
+        if (data.length) {
+          hallados = data;
+          break;
+        }
+      }
+      if (hallados.length === 0) {
+        notify(`No encontré ningún producto con el código ${limpio}`, {
+          type: "warning",
+        });
+      } else if (hallados.length > 1) {
+        notify(
+          `Hay ${hallados.length} productos con ese código: buscalo por nombre`,
+          { type: "warning" },
+        );
+      } else {
+        const producto = hallados[0];
+        abrir({
+          tipo: producto.controla_stock ? "movimiento" : "configurar",
+          producto,
+        });
+        setCodigo("");
+      }
+    } catch (causa) {
+      notify(
+        causa instanceof Error && causa.message
+          ? causa.message
+          : "No se pudo buscar el producto",
+        { type: "error" },
+      );
+    } finally {
+      setBuscando(false);
+    }
+  };
+
+  return (
+    <form
+      className="mb-4 flex max-w-lg items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void buscar();
+      }}
+    >
+      <ScanBarcode
+        className="size-5 shrink-0 text-muted-foreground"
+        aria-hidden
+      />
+      <Input
+        value={codigo}
+        placeholder="Escaneá o escribí un código de barras y apretá Enter"
+        aria-label="Buscar un producto por su código de barras"
+        onChange={(e) => setCodigo(e.target.value)}
+        readOnly={buscando}
+      />
+    </form>
+  );
+};
+
 /** Los números de arriba, o una guía si todavía no se controla nada. */
 const Encabezado = () => {
   const r = useResumenGeneral();
@@ -225,13 +314,19 @@ const Encabezado = () => {
   return (
     <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
       <span>
-        <span className="font-medium tabular-nums">{r.controlados}</span>{" "}
+        <span className="font-medium tabular-nums">
+          {formatNumero(r.controlados)}
+        </span>{" "}
         {r.controlados === 1
           ? "producto con stock controlado"
           : "productos con stock controlado"}
       </span>
-      {r.sinStock > 0 && <Pill tono="peligro">{r.sinStock} sin stock</Pill>}
-      {r.bajos > 0 && <Pill tono="aviso">{r.bajos} con stock bajo</Pill>}
+      {r.sinStock > 0 && (
+        <Pill tono="peligro">{formatNumero(r.sinStock)} sin stock</Pill>
+      )}
+      {r.bajos > 0 && (
+        <Pill tono="aviso">{formatNumero(r.bajos)} con stock bajo</Pill>
+      )}
       {r.sinStock === 0 && r.bajos === 0 && (
         <Pill tono="exito">Nada para reponer</Pill>
       )}
@@ -245,6 +340,7 @@ const Encabezado = () => {
 /** Stock de los productos: cuánto hay, qué reponer y todo lo que entró y salió. */
 export const StockPage = () => {
   const [dialogo, setDialogo] = useState<Dialogo>(null);
+  const [recontando, setRecontando] = useState(false);
   const columnas = crearColumnas(setDialogo);
   const cerrar = () => setDialogo(null);
 
@@ -255,7 +351,22 @@ export const StockPage = () => {
         titulo="Stock"
         sort={{ field: "nombre", order: "ASC" }}
         pestanas={PESTANAS}
-        encabezado={<Encabezado />}
+        encabezado={
+          <>
+            <Encabezado />
+            <BuscarCodigo abrir={setDialogo} />
+          </>
+        }
+        acciones={
+          <Button
+            className="min-h-10"
+            variant="outline"
+            onClick={() => setRecontando(true)}
+          >
+            <FileUp />
+            Corregir con un archivo
+          </Button>
+        }
         buscar="Buscar producto"
         columnas={columnas}
         tituloFila={(p) => p.nombre}
@@ -264,6 +375,7 @@ export const StockPage = () => {
         )}
         vacio="Todavía no hay productos. Cargalos en «Productos» y volvé acá."
       />
+      {recontando && <RecuentoDialog onClose={() => setRecontando(false)} />}
       {dialogo?.tipo === "movimiento" && (
         <MovimientoDialog producto={dialogo.producto} onClose={cerrar} />
       )}

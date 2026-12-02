@@ -597,7 +597,8 @@ declare
     'asistente_consumir', 'clave_cambiada',
     'panel_indicadores', 'panel_ventas_por_mes', 'panel_embudo', 'recordatorios_conteo',
     'reprogramar_actividades', 'cambiar_responsables_actividades', 'landing_estadisticas', 'landings_indicadores',
-    'ventas_reporte', 'armar_lineas', 'normalizar_busqueda', 'clientes_marcar_acepta_whatsapp', 'stock_configurar', 'stock_registrar', 'stock_cargar', 'stock_resumen_general'
+    'ventas_reporte', 'armar_lineas', 'normalizar_busqueda', 'clientes_marcar_acepta_whatsapp', 'stock_configurar', 'stock_registrar', 'stock_cargar', 'stock_resumen_general',
+    'stock_recontar', 'whatsapp_mensajes_leer', 'whatsapp_mensajes_guardar', 'cuenta_marca_guardar'
   ];
 begin
   for f in
@@ -2057,6 +2058,937 @@ begin
     update public.productos set stock_minimo = 'NaN'::numeric where id = current_setting('t.sp1')::bigint;
     raise exception 'FALLO: la tabla aceptó un stock_minimo NaN';
   exception when check_violation then null; end;
+end $$;
+
+-- ----------------------------------------------------------------------------
+-- 15) Códigos de producto y recuento de stock (20261204100000)
+-- ----------------------------------------------------------------------------
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint := current_setting('t.kpa')::bigint; b bigint; uv2 uuid := gen_random_uuid();
+  r1 bigint; r2 bigint; r3 bigint; r4 bigint; r5 bigint; r6 bigint; rb bigint; rd1 bigint; rd2 bigint; rd3 bigint; rd4 bigint; rd5 bigint;
+  cols text; f1 timestamptz; f2 timestamptz;
+begin
+  select id into b from public.cuentas where nombre = 'Kapso B';
+
+  -- Los códigos se recortan; vacío queda en null; el largo tiene tope
+  insert into public.productos (cuenta_id, nombre, precio, codigo_barras, codigo)
+    values (a, 'Rec 1', 10, '  7791234567890  ', '   ') returning id into r1;
+  if (select codigo_barras from public.productos where id = r1) <> '7791234567890'
+     or (select codigo from public.productos where id = r1) is not null then
+    raise exception 'FALLO: los códigos no se recortaron o el vacío no quedó en null';
+  end if;
+  begin
+    insert into public.productos (cuenta_id, nombre, precio, codigo) values (a, 'Rec largo', 1, repeat('9', 41));
+    raise exception 'FALLO: aceptó un código de 41 caracteres';
+  exception when check_violation then null; end;
+  begin
+    update public.productos set codigo_barras = repeat('9', 41) where id = r1;
+    raise exception 'FALLO: aceptó un código de barras de 41 caracteres';
+  exception when check_violation then null; end;
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Rec 2', 20) returning id into r2;
+  -- Sin unicidad: dos fichas con el mismo código de barras
+  update public.productos set codigo_barras = '7791234567890' where id = r2;
+  insert into public.productos (cuenta_id, nombre, precio, codigo) values (a, 'Rec 3', 30, 'INT-3') returning id into r3;
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Rec 4', 40) returning id into r4;
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Rec 5', 50) returning id into r5;
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Rec 6', 60) returning id into r6;
+  insert into public.productos (cuenta_id, nombre, precio) values (b, 'Rec B', 5) returning id into rb;
+
+  -- Las vistas: columnas de siempre en el mismo orden, los códigos al final y la búsqueda los incluye
+  select string_agg(attname, ',' order by attnum) into cols from pg_attribute
+    where attrelid = 'public.productos_resumen'::regclass and attnum > 0 and not attisdropped;
+  if cols <> 'id,nombre,descripcion,precio,activo,creado_en,actualizado_en,creado_por,actualizado_por,oportunidades,creado_por_nombre,actualizado_por_nombre,busqueda,pedidos,codigo_barras,codigo' then
+    raise exception 'FALLO: columnas de productos_resumen: %', cols;
+  end if;
+  select string_agg(attname, ',' order by attnum) into cols from pg_attribute
+    where attrelid = 'public.stock_resumen'::regclass and attnum > 0 and not attisdropped;
+  if cols <> 'id,nombre,precio,activo,controla_stock,stock_minimo,stock_actual,valor,estado,ultimo_movimiento,busqueda,creado_en,actualizado_en,codigo_barras,codigo' then
+    raise exception 'FALLO: columnas de stock_resumen: %', cols;
+  end if;
+  if not exists (select 1 from public.productos_resumen where id = r1 and busqueda like '%7791234567890%' and codigo_barras = '7791234567890')
+     or not exists (select 1 from public.productos_resumen where id = r3 and busqueda like '%int-3%' and codigo = 'INT-3')
+     or not exists (select 1 from public.stock_resumen where id = r2 and busqueda like '%7791234567890%')
+     or not exists (select 1 from public.stock_resumen where id = r3 and busqueda like '%int-3%') then
+    raise exception 'FALLO: la búsqueda de productos_resumen o stock_resumen no incluye los códigos';
+  end if;
+
+  -- Backfill (el mismo UPDATE de la migración): copia «Cód. barras <dígitos>» de la descripción, solo si no había
+  -- código, y no toca nada más (ni la fecha de modificación)
+  insert into public.productos (cuenta_id, nombre, precio, descripcion) values (a, 'Bf 1', 1, 'Leche. Cód. barras 7790070410120') returning id into rd1;
+  insert into public.productos (cuenta_id, nombre, precio, descripcion, codigo_barras) values (a, 'Bf 2', 1, 'Cód. barras 111', '999') returning id into rd2;
+  insert into public.productos (cuenta_id, nombre, precio, descripcion) values (a, 'Bf 3', 1, 'Sin código de ningún tipo') returning id into rd3;
+  insert into public.productos (cuenta_id, nombre, precio, descripcion) values (a, 'Bf 4', 1, 'Cód. barras ' || repeat('7', 41)) returning id into rd4;
+  insert into public.productos (cuenta_id, nombre, precio, descripcion) values (a, 'Bf 5', 1, 'CÓD. BARRAS 7790000000001') returning id into rd5;
+  select actualizado_en into f1 from public.productos where id = rd1;
+  perform pg_sleep(0.01);
+  alter table public.productos disable trigger user;
+  update public.productos p
+  set codigo_barras = t.codigo
+  from (
+    select q.id, q.codigo
+    from (
+      select id, (regexp_match(descripcion, 'C[ÓóOo]d\.?\s*barras\s*:?\s*([0-9]+)', 'i'))[1] as codigo
+      from public.productos
+      where codigo_barras is null and descripcion is not null
+    ) q
+    where q.codigo is not null and length(q.codigo) <= 40
+  ) t
+  where p.id = t.id;
+  alter table public.productos enable trigger user;
+  select actualizado_en into f2 from public.productos where id = rd1;
+  if (select codigo_barras from public.productos where id = rd1) <> '7790070410120'
+     or (select codigo_barras from public.productos where id = rd2) <> '999'
+     or (select codigo_barras from public.productos where id = rd3) is not null
+     or (select codigo_barras from public.productos where id = rd4) is not null
+     or (select codigo_barras from public.productos where id = rd5) is distinct from '7790000000001'
+     or (select descripcion from public.productos where id = rd1) <> 'Leche. Cód. barras 7790070410120'
+     or f1 <> f2 then
+    raise exception 'FALLO: el backfill de códigos de barras no hizo lo esperado';
+  end if;
+
+  perform set_config('t.rc', concat_ws(',', r1, r2, r3, r4, r5, r6, rb), true);
+
+  -- Un vendedor con el módulo productos escribe los códigos pero no tiene stock (ni recuento)
+  insert into auth.users (id, aud, role, email) values (uv2, 'authenticated', 'authenticated', 'vend-prod-a@prueba.invalid');
+  insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma)
+    values (uv2, 'Vend', 'ProdA', 'vend-prod-a@prueba.invalid', 'vendedor', a, '{productos}', false);
+  perform set_config('t.rcv', uv2::text, true);
+end $$;
+
+select set_config('request.jwt.claim.sub', current_setting('t.rcv'), true);
+set local role authenticated;
+do $$
+declare ids bigint[] := string_to_array(current_setting('t.rc'), ',')::bigint[];
+begin
+  update public.productos set codigo = 'V-1', codigo_barras = ' 123 ' where id = ids[4];
+  if (select codigo from public.productos where id = ids[4]) <> 'V-1'
+     or (select codigo_barras from public.productos where id = ids[4]) <> '123' then
+    raise exception 'FALLO: un vendedor con productos no pudo escribir los códigos';
+  end if;
+  insert into public.productos (nombre, precio, codigo_barras, codigo) values ('Rec V', 1, '555', 'Z');
+  begin
+    perform public.stock_recontar('[]'::jsonb);
+    raise exception 'FALLO: un vendedor sin el módulo stock pudo recontar';
+  exception when sqlstate '42501' then null; end;
+end $$;
+reset role;
+
+-- Administrador de A: recuento
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+declare
+  ids bigint[] := string_to_array(current_setting('t.rc'), ',')::bigint[];
+  r1 bigint := ids[1]; r2 bigint := ids[2]; r3 bigint := ids[3]; r4 bigint := ids[4]; r5 bigint := ids[5]; r6 bigint := ids[6]; rb bigint := ids[7];
+  r jsonb; items jsonb; i int;
+begin
+  -- Producto sin control: se activa y queda en lo contado (movimiento «inicial»)
+  r := public.stock_recontar(jsonb_build_array(jsonb_build_object('producto_id', r1, 'cantidad', 7, 'minimo', 2)));
+  if r <> '{"procesados":1,"sin_cambios":0,"errores":[]}'::jsonb then raise exception 'FALLO: recuento inicial: %', r; end if;
+  if not exists (select 1 from public.stock_resumen where id = r1 and controla_stock and stock_actual = 7 and stock_minimo = 2)
+     or (select count(*) from public.stock_movimientos where producto_id = r1 and tipo = 'inicial' and cantidad = 7 and motivo = 'Recuento desde archivo') <> 1 then
+    raise exception 'FALLO: el recuento no dejó el producto controlado con 7 unidades';
+  end if;
+
+  -- Repetir el mismo archivo no registra nada
+  r := public.stock_recontar(jsonb_build_array(jsonb_build_object('producto_id', r1, 'cantidad', 7, 'minimo', 2)));
+  if r <> '{"procesados":0,"sin_cambios":1,"errores":[]}'::jsonb
+     or (select count(*) from public.stock_movimientos where producto_id = r1) <> 1 then
+    raise exception 'FALLO: repetir el recuento registró algo: %', r;
+  end if;
+
+  -- Controla: el archivo manda, aunque haya stock cargado; queda un ajuste por la diferencia
+  r := public.stock_recontar(jsonb_build_array(jsonb_build_object('producto_id', r1, 'cantidad', 4)));
+  if r ->> 'procesados' <> '1'
+     or (select stock_actual from public.stock_resumen where id = r1) <> 4
+     or (select stock_minimo from public.stock_resumen where id = r1) <> 2
+     or (select cantidad from public.stock_movimientos where producto_id = r1 and tipo = 'ajuste') <> -3
+     or (select motivo from public.stock_movimientos where producto_id = r1 and tipo = 'ajuste') <> 'Recuento desde archivo' then
+    raise exception 'FALLO: el recuento no pisó el stock existente con un ajuste de -3 (y sin tocar el mínimo): %', r;
+  end if;
+
+  -- Sin diferencia de stock pero con mínimo distinto: se actualiza el mínimo y no hay movimiento nuevo
+  r := public.stock_recontar(jsonb_build_array(jsonb_build_object('producto_id', r1, 'cantidad', 4, 'minimo', 3)));
+  if r ->> 'procesados' <> '1' or r ->> 'sin_cambios' <> '0'
+     or (select stock_minimo from public.stock_resumen where id = r1) <> 3
+     or (select count(*) from public.stock_movimientos where producto_id = r1) <> 2 then
+    raise exception 'FALLO: cambiar solo el mínimo registró un movimiento: %', r;
+  end if;
+  -- Mínimo null o igual, sin diferencia: sin cambios
+  r := public.stock_recontar(jsonb_build_array(
+    jsonb_build_object('producto_id', r1, 'cantidad', 4, 'minimo', null)));
+  if r ->> 'sin_cambios' <> '1' or (select stock_minimo from public.stock_resumen where id = r1) <> 3 then
+    raise exception 'FALLO: un mínimo null cambió el mínimo: %', r;
+  end if;
+
+  -- Producto sin control contado en 0: se activa y no hay movimiento
+  r := public.stock_recontar(jsonb_build_array(jsonb_build_object('producto_id', r2, 'cantidad', 0)));
+  if r ->> 'procesados' <> '1'
+     or not exists (select 1 from public.stock_resumen where id = r2 and controla_stock and stock_actual = 0)
+     or (select count(*) from public.stock_movimientos where producto_id = r2) <> 0 then
+    raise exception 'FALLO: contar 0 en un producto sin control: %', r;
+  end if;
+
+  -- Con historial de antes (dejó de controlarse con stock): se vuelve a activar y el archivo manda
+  perform public.stock_configurar(r3, true, 0, 10);
+  perform public.stock_configurar(r3, false, null);
+  r := public.stock_recontar(jsonb_build_array(jsonb_build_object('producto_id', r3, 'cantidad', 0)));
+  if r ->> 'procesados' <> '1'
+     or not exists (select 1 from public.stock_resumen where id = r3 and controla_stock and stock_actual = 0)
+     or (select count(*) from public.stock_movimientos where producto_id = r3 and tipo = 'ajuste' and cantidad = -10) <> 1 then
+    raise exception 'FALLO: recontar un producto con historial: %', r;
+  end if;
+  -- Historial que suma 0 (stock 0): la diferencia es «ajuste», no «inicial», porque ya hubo movimientos
+  perform public.stock_configurar(r3, false, null);
+  r := public.stock_recontar(jsonb_build_array(jsonb_build_object('producto_id', r3, 'cantidad', 5)));
+  if r ->> 'procesados' <> '1'
+     or (select count(*) from public.stock_movimientos where producto_id = r3 and tipo = 'ajuste' and cantidad = 5) <> 1
+     or exists (select 1 from public.stock_movimientos where producto_id = r3 and tipo = 'inicial' and cantidad = 5) then
+    raise exception 'FALLO: recontar con historial en 0 no registró un ajuste: %', r;
+  end if;
+
+  -- Un lote con de todo: lo válido entra y cada ítem inválido se informa sin abortar el lote
+  r := public.stock_recontar(jsonb_build_array(
+    jsonb_build_object('producto_id', r4, 'cantidad', 5),                -- ok
+    jsonb_build_object('producto_id', r4, 'cantidad', 6),                -- repetido
+    jsonb_build_object('producto_id', rb, 'cantidad', 3),                -- de otra cuenta
+    jsonb_build_object('producto_id', 999999999, 'cantidad', 1),         -- no existe
+    jsonb_build_object('producto_id', r1, 'cantidad', -1),               -- negativo
+    jsonb_build_object('producto_id', r2, 'cantidad', 1.234),           -- 3 decimales
+    jsonb_build_object('producto_id', r3, 'cantidad', 'NaN'),            -- texto, no número
+    jsonb_build_object('cantidad', 4),                                   -- sin producto
+    to_jsonb(5),                                                         -- no es un objeto
+    jsonb_build_object('producto_id', '7', 'cantidad', 1),               -- producto_id como texto
+    jsonb_build_object('producto_id', r5),                               -- sin cantidad
+    jsonb_build_object('producto_id', r6, 'cantidad', 1, 'minimo', -1)  -- mínimo negativo
+  ));
+  if r ->> 'procesados' <> '1' or jsonb_array_length(r -> 'errores') <> 11 then
+    raise exception 'FALLO: el lote mixto no dio 1 procesado y 11 errores: %', r;
+  end if;
+  if (select stock_actual from public.stock_resumen where id = r4) <> 5
+     or (select stock_actual from public.stock_resumen where id = r1) <> 4
+     or exists (select 1 from public.stock_resumen where id in (r5, r6) and controla_stock) then
+    raise exception 'FALLO: un ítem inválido dejó cambios';
+  end if;
+  if not exists (select 1 from jsonb_array_elements(r -> 'errores') e
+                 where (e ->> 'producto_id')::bigint = rb and e ->> 'motivo' = 'El producto no existe') then
+    raise exception 'FALLO: el producto de otra cuenta no figura como inexistente: %', r;
+  end if;
+
+  -- Stock negativo y conteo máximo: la diferencia no entra en numeric(12, 2) y el motivo sale en español
+  perform public.stock_registrar(r1, 'salida', 6, 'Prueba');   -- 4 - 6 = -2
+  r := public.stock_recontar(jsonb_build_array(jsonb_build_object('producto_id', r1, 'cantidad', 9999999999)));
+  if r ->> 'procesados' <> '0'
+     or r -> 'errores' -> 0 ->> 'motivo' is distinct from 'La diferencia con el stock actual es demasiado grande' then
+    raise exception 'FALLO: una diferencia enorme en el recuento: %', r;
+  end if;
+
+  -- Tope de 500 y formato del argumento
+  begin perform public.stock_recontar('{}'::jsonb); raise exception 'FALLO: aceptó un objeto';
+  exception when sqlstate '22023' then null; end;
+  begin perform public.stock_recontar(null); raise exception 'FALLO: aceptó null';
+  exception when sqlstate '22023' then null; end;
+  select jsonb_agg(jsonb_build_object('producto_id', r4, 'cantidad', 1)) into items from generate_series(1, 501);
+  begin perform public.stock_recontar(items); raise exception 'FALLO: aceptó 501 productos';
+  exception when sqlstate '22023' then null; end;
+  select jsonb_agg(jsonb_build_object('producto_id', r4, 'cantidad', 5)) into items from generate_series(1, 500);
+  r := public.stock_recontar(items);
+  if jsonb_array_length(r -> 'errores') <> 499 or r ->> 'sin_cambios' <> '1' then
+    raise exception 'FALLO: 500 ítems del mismo producto: %', r;
+  end if;
+end $$;
+reset role;
+
+-- Administrador de una cuenta SIN el módulo stock (Kapso B) y vendedor sin stock: 42501
+select set_config('request.jwt.claim.sub', current_setting('t.kpub'), true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.stock_recontar(jsonb_build_array(jsonb_build_object('producto_id', (string_to_array(current_setting('t.rc'), ','))[7]::bigint, 'cantidad', 3)));
+    raise exception 'FALLO: una cuenta sin el módulo stock pudo recontar';
+  exception when sqlstate '42501' then null; end;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.stock_recontar('[]'::jsonb);
+    raise exception 'FALLO: un vendedor sin stock pudo recontar';
+  exception when sqlstate '42501' then null; end;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare rb bigint := (string_to_array(current_setting('t.rc'), ','))[7]::bigint;
+begin
+  if exists (select 1 from public.stock_movimientos where producto_id = rb) or (select controla_stock from public.productos where id = rb) then
+    raise exception 'FALLO: el recuento de A tocó un producto de B';
+  end if;
+end $$;
+
+-- ----------------------------------------------------------------------------
+-- 16) Mensajes de la respuesta automática de WhatsApp (20261204110000)
+-- ----------------------------------------------------------------------------
+-- Sin acceso directo desde la API
+select set_config('request.jwt.claim.sub', current_setting('t.kpu'), true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform 1 from public.whatsapp_mensajes;
+    raise exception 'FALLO: authenticated lee whatsapp_mensajes directo';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.whatsapp_mensajes (cuenta_id) values (current_setting('t.kpa')::bigint);
+    raise exception 'FALLO: authenticated escribe whatsapp_mensajes directo';
+  exception when insufficient_privilege then null; end;
+end $$;
+
+-- Sin configuración todavía: los valores por defecto
+do $$
+declare r jsonb;
+begin
+  r := public.whatsapp_mensajes_leer();
+  if r <> jsonb_build_object('activo', true, 'bienvenida', null, 'fuera_de_horario', null, 'usa_horario', false,
+       'horarios', '{}'::jsonb, 'zona_horaria', 'America/Argentina/Buenos_Aires', 'actualizada_en', null) then
+    raise exception 'FALLO: los valores por defecto de whatsapp_mensajes_leer: %', r;
+  end if;
+
+  -- Guardar crea la fila, recorta el texto y acepta tramos
+  r := public.whatsapp_mensajes_guardar(jsonb_build_object(
+    'bienvenida', '  Hola, ¿en qué te ayudamos?  ',
+    'fuera_de_horario', 'Estamos cerrados',
+    'usa_horario', true,
+    'horarios', jsonb_build_object(
+      'lun', jsonb_build_array(jsonb_build_array('08:00', '13:00'), jsonb_build_array('16:00', '21:00')),
+      'sab', jsonb_build_array(jsonb_build_array('00:00', '24:00')),
+      'dom', '[]'::jsonb)));
+  if r ->> 'bienvenida' <> 'Hola, ¿en qué te ayudamos?' or r ->> 'fuera_de_horario' <> 'Estamos cerrados'
+     or (r ->> 'usa_horario')::boolean is not true or (r ->> 'activo')::boolean is not true
+     or r ->> 'zona_horaria' <> 'America/Argentina/Buenos_Aires' or r ->> 'actualizada_en' is null
+     or jsonb_array_length(r -> 'horarios' -> 'lun') <> 2 then
+    raise exception 'FALLO: whatsapp_mensajes_guardar: %', r;
+  end if;
+  if public.whatsapp_mensajes_leer() <> r then raise exception 'FALLO: leer no devuelve lo guardado'; end if;
+
+  -- Guardar parcial: lo que no viene queda como estaba
+  r := public.whatsapp_mensajes_guardar('{"activo": false, "zona_horaria": "America/Argentina/Cordoba"}'::jsonb);
+  if (r ->> 'activo')::boolean is not false or r ->> 'zona_horaria' <> 'America/Argentina/Cordoba'
+     or r ->> 'bienvenida' <> 'Hola, ¿en qué te ayudamos?' or jsonb_array_length(r -> 'horarios' -> 'lun') <> 2 then
+    raise exception 'FALLO: un guardado parcial pisó lo anterior: %', r;
+  end if;
+  -- null o vacío quitan el mensaje; horarios null = sin horarios
+  r := public.whatsapp_mensajes_guardar('{"bienvenida": null, "fuera_de_horario": "   ", "horarios": null}'::jsonb);
+  if r -> 'bienvenida' <> 'null'::jsonb or r -> 'fuera_de_horario' <> 'null'::jsonb or r -> 'horarios' <> '{}'::jsonb then
+    raise exception 'FALLO: no se pudieron quitar los mensajes: %', r;
+  end if;
+end $$;
+
+-- Datos inválidos: 22023 con mensaje en español, y no cambian lo guardado
+do $$
+declare
+  casos jsonb[] := array[
+    '[]'::jsonb, '"hola"'::jsonb, 'null'::jsonb,
+    '{"activo": "si"}'::jsonb, '{"usa_horario": 1}'::jsonb,
+    '{"bienvenida": 5}'::jsonb, '{"fuera_de_horario": true}'::jsonb,
+    '{"cosa_rara": 1}'::jsonb,
+    '{"zona_horaria": "Marte/Olimpo"}'::jsonb, '{"zona_horaria": ""}'::jsonb, '{"zona_horaria": 3}'::jsonb,
+    -- existen en pg_timezone_names pero Intl.DateTimeFormat (webhook) puede rechazarlos
+    '{"zona_horaria": "posix/America/La_Paz"}'::jsonb, '{"zona_horaria": "right/America/La_Paz"}'::jsonb,
+    '{"zona_horaria": "Etc/GMT+3"}'::jsonb, '{"zona_horaria": "EST5EDT"}'::jsonb,
+    '{"horarios": []}'::jsonb, '{"horarios": "lun"}'::jsonb,
+    '{"horarios": {"lunes": [["08:00","13:00"]]}}'::jsonb,
+    '{"horarios": {"lun": "08:00-13:00"}}'::jsonb,
+    '{"horarios": {"lun": [["01:00","02:00"],["03:00","04:00"],["05:00","06:00"],["07:00","08:00"]]}}'::jsonb,
+    '{"horarios": {"lun": [["13:00","08:00"]]}}'::jsonb,
+    '{"horarios": {"lun": [["08:00","08:00"]]}}'::jsonb,
+    '{"horarios": {"lun": [["8:00","13:00"]]}}'::jsonb,
+    '{"horarios": {"lun": [["08:00","25:00"]]}}'::jsonb,
+    '{"horarios": {"lun": [["08:60","13:00"]]}}'::jsonb,
+    '{"horarios": {"lun": [["24:00","24:00"]]}}'::jsonb,
+    '{"horarios": {"lun": [["08:00"]]}}'::jsonb,
+    '{"horarios": {"lun": [[8, 13]]}}'::jsonb,
+    '{"horarios": {"lun": [["08:00","13:00","14:00"]]}}'::jsonb,
+    '{"horarios": {"lun": ["08:00","13:00"]}}'::jsonb,
+    '{"horarios": {"lun": [["08:00","13:00"],["12:00","14:00"]]}}'::jsonb,
+    '{"horarios": {"vie": [["16:00","21:00"],["08:00","10:00"],["09:00","24:00"]]}}'::jsonb
+  ];
+  c jsonb; g jsonb; antes jsonb := public.whatsapp_mensajes_leer();
+begin
+  casos := casos || jsonb_build_object('bienvenida', repeat('a', 601)) || jsonb_build_object('fuera_de_horario', repeat('b', 601));
+  foreach c in array casos loop
+    begin
+      perform public.whatsapp_mensajes_guardar(c);
+      raise exception 'FALLO: whatsapp_mensajes_guardar aceptó %', c;
+    exception when sqlstate '22023' then null; end;
+  end loop;
+  if public.whatsapp_mensajes_leer() <> antes then raise exception 'FALLO: un guardado inválido cambió la configuración'; end if;
+  -- 600 caracteres sí; UTC y Región/Ciudad también
+  perform public.whatsapp_mensajes_guardar(jsonb_build_object('bienvenida', repeat('a', 600)));
+  perform public.whatsapp_mensajes_guardar('{"zona_horaria": "UTC"}'::jsonb);
+  perform public.whatsapp_mensajes_guardar(jsonb_build_object('zona_horaria', antes ->> 'zona_horaria'));
+  -- Tramos que se pisan: mismo mensaje que la pantalla
+  begin
+    perform public.whatsapp_mensajes_guardar('{"horarios": {"mie": [["16:00","21:00"],["08:00","17:00"]]}}'::jsonb);
+    raise exception 'FALLO: whatsapp_mensajes_guardar aceptó tramos que se pisan';
+  exception when sqlstate '22023' then
+    if sqlerrm <> 'Miércoles: los horarios se pisan' then raise exception 'FALLO: mensaje de tramos pisados: %', sqlerrm; end if;
+  end;
+  -- Tramos que se tocan valen; una bienvenida de solo saltos y tabs queda null
+  g := public.whatsapp_mensajes_guardar(jsonb_build_object('bienvenida', E'\n\t \r\n',
+    'horarios', '{"lun": [["13:00","17:00"],["08:00","13:00"]]}'::jsonb));
+  if g ->> 'bienvenida' is not null or g -> 'horarios' -> 'lun' is null then
+    raise exception 'FALLO: blancos o tramos contiguos: %', g;
+  end if;
+  perform public.whatsapp_mensajes_guardar(jsonb_build_object('bienvenida', repeat('a', 600), 'horarios', antes -> 'horarios'));
+end $$;
+reset role;
+
+-- Un administrador de A no ve ni toca lo de B
+select set_config('request.jwt.claim.sub', current_setting('t.kpub'), true);
+set local role authenticated;
+do $$
+declare r jsonb;
+begin
+  if (public.whatsapp_mensajes_leer() ->> 'bienvenida') is not null then
+    raise exception 'FALLO: B lee la bienvenida de A';
+  end if;
+  r := public.whatsapp_mensajes_guardar('{"bienvenida": "Hola desde B", "activo": false}'::jsonb);
+  if r ->> 'bienvenida' <> 'Hola desde B' then raise exception 'FALLO: B no pudo guardar lo suyo'; end if;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare a bigint := current_setting('t.kpa')::bigint; b bigint;
+begin
+  select id into b from public.cuentas where nombre = 'Kapso B';
+  if (select count(*) from public.whatsapp_mensajes where cuenta_id in (a, b)) <> 2
+     or (select bienvenida from public.whatsapp_mensajes where cuenta_id = a) <> repeat('a', 600)
+     or (select bienvenida from public.whatsapp_mensajes where cuenta_id = b) <> 'Hola desde B'
+     or (select activo from public.whatsapp_mensajes where cuenta_id = a) is not false then
+    raise exception 'FALLO: lo guardado por A y por B se mezcló';
+  end if;
+
+  -- Quien escribe directo (service_role) también pasa por la validación
+  begin
+    insert into public.whatsapp_mensajes (cuenta_id, horarios) values (current_setting('t.y')::bigint, '{"lun":[["10:00","09:00"]]}'::jsonb);
+    raise exception 'FALLO: la tabla aceptó un horario con el fin antes del inicio';
+  exception when sqlstate '22023' then null; end;
+  begin
+    insert into public.whatsapp_mensajes (cuenta_id, zona_horaria) values (current_setting('t.y')::bigint, 'No/Existe');
+    raise exception 'FALLO: la tabla aceptó una zona horaria inexistente';
+  exception when sqlstate '22023' then null; end;
+  begin
+    insert into public.whatsapp_mensajes (cuenta_id, bienvenida) values (current_setting('t.y')::bigint, repeat('x', 601));
+    raise exception 'FALLO: la tabla aceptó una bienvenida de 601 caracteres';
+  exception when check_violation then null; end;
+
+  -- Una cuenta suspendida: ni su administrador lee ni guarda
+  update public.cuentas set activa = false where id = b;
+end $$;
+select set_config('request.jwt.claim.sub', current_setting('t.kpub'), true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.whatsapp_mensajes_leer();
+    raise exception 'FALLO: una cuenta suspendida leyó los mensajes';
+  exception when sqlstate '42501' then
+    if sqlerrm not like 'La cuenta no tiene acceso%' then raise exception 'FALLO: mensaje inesperado: %', sqlerrm; end if;
+  end;
+  begin
+    perform public.whatsapp_mensajes_guardar('{"activo": true}'::jsonb);
+    raise exception 'FALLO: una cuenta suspendida guardó los mensajes';
+  exception when sqlstate '42501' then null; end;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+update public.cuentas set activa = true where nombre = 'Kapso B';
+
+-- Un vendedor no lee ni guarda
+select set_config('request.jwt.claim.sub', current_setting('t.kpv'), true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.whatsapp_mensajes_leer();
+    raise exception 'FALLO: un vendedor leyó los mensajes';
+  exception when sqlstate '42501' then null; end;
+  begin
+    perform public.whatsapp_mensajes_guardar('{"activo": true}'::jsonb);
+    raise exception 'FALLO: un vendedor guardó los mensajes';
+  exception when sqlstate '42501' then null; end;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+
+-- ----------------------------------------------------------------------------
+-- 17) La landing no vende lo que no hay (20261204120000)
+-- ----------------------------------------------------------------------------
+do $$
+declare
+  c bigint; u uuid := gen_random_uuid(); leche bigint; manteca bigint; pan bigint; queso bigint; yogur bigint; cl bigint; vino bigint;
+  v_json jsonb := '{"form":{"fields":[{"id":"n","type":"text","target":"full_name","label":"Nombre","required":true},{"id":"e","type":"email","target":"email","label":"Email"}],"consent":{"enabled":false}},"carrito":{"activo":true,"entrega":"ninguna"}}'::jsonb;
+begin
+  insert into public.cuentas (nombre) values ('Landing stock') returning id into c;
+  perform public.cuenta_sembrar(c);
+  update public.cuentas set modulos = array['panel', 'clientes', 'pedidos', 'landings', 'productos', 'stock']::text[] where id = c;
+  insert into auth.users (id, aud, role, email) values (u, 'authenticated', 'authenticated', 'admin-lstock@prueba.invalid');
+  insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma)
+    values (u, 'Admin', 'LStock', 'admin-lstock@prueba.invalid', 'administrador', c, '{}', false);
+  insert into public.landings (cuenta_id, nombre, slug, estado, borrador, publicada)
+    values (c, 'Landing stock', 'prueba-landing-stock', 'publicada', v_json, v_json);
+
+  insert into public.productos (cuenta_id, nombre, precio) values (c, 'Leche Entera 1 L', 100) returning id into leche;
+  insert into public.productos (cuenta_id, nombre, precio) values (c, 'Manteca 200 g', 200) returning id into manteca;
+  insert into public.productos (cuenta_id, nombre, precio) values (c, 'Pan Lactal', 300) returning id into pan;
+  insert into public.productos (cuenta_id, nombre, precio) values (c, 'Queso Cremoso', 400) returning id into queso;
+  insert into public.productos (cuenta_id, nombre, precio) values (c, 'Yogur', 50) returning id into yogur;
+  insert into public.productos (cuenta_id, nombre, precio) values (c, 'Vino | Malbec', 900) returning id into vino;
+  update public.productos set controla_stock = true where id in (leche, manteca, queso, yogur, vino);
+  insert into public.stock_movimientos (cuenta_id, producto_id, cantidad, tipo) values
+    (c, leche, 5, 'inicial'), (c, queso, 3, 'inicial'), (c, yogur, -2, 'ajuste');   -- manteca y vino: 0; pan no controla
+  insert into public.clientes (cuenta_id, tipo, nombre) values (c, 'persona', 'Cliente manual') returning id into cl;
+
+  perform set_config('t.ls', concat_ws(',', c, leche, manteca, pan, queso, yogur, cl, vino), true);
+end $$;
+
+select set_config('request.headers', '{"cf-connecting-ip":"203.0.113.77"}', true);
+set local role anon;
+do $$
+declare
+  ids bigint[] := string_to_array(current_setting('t.ls'), ',')::bigint[];
+  leche bigint := ids[2]; manteca bigint := ids[3]; pan bigint := ids[4]; queso bigint := ids[5]; vino bigint := ids[8];
+  base jsonb; caso jsonb; r jsonb; nombres text; v_detail text;
+  casos jsonb; i int := 0;
+begin
+  -- El catálogo no lista lo que está en 0 o en negativo; lo que no controla stock sigue
+  select string_agg(e ->> 'nombre', ' | ' order by e ->> 'nombre') into nombres
+  from jsonb_array_elements(public.landing_productos('prueba-landing-stock')) e;
+  if nombres is distinct from 'Leche Entera 1 L | Pan Lactal | Queso Cremoso' then
+    raise exception 'FALLO: el catálogo de la landing con stock: %', nombres;
+  end if;
+
+  base := jsonb_build_object('slug', 'prueba-landing-stock', 'nombre', 'Comprador Rechazo',
+    'telefono', '1155550001', 'entrega', 'retiro');
+  casos := jsonb_build_array(
+    jsonb_build_object('esperado', 'sin_stock: Leche Entera 1 L',
+      'lineas', jsonb_build_array(jsonb_build_object('producto_id', leche, 'cantidad', 6))),
+    jsonb_build_object('esperado', 'sin_stock: Manteca 200 g | Queso Cremoso',
+      'lineas', jsonb_build_array(
+        jsonb_build_object('producto_id', queso, 'cantidad', 4),
+        jsonb_build_object('producto_id', manteca, 'cantidad', 1),
+        jsonb_build_object('producto_id', leche, 'cantidad', 1))),
+    -- el mismo producto repetido se suma: 3 + 3 > 5
+    jsonb_build_object('esperado', 'sin_stock: Leche Entera 1 L',
+      'lineas', jsonb_build_array(
+        jsonb_build_object('producto_id', leche, 'cantidad', 3),
+        jsonb_build_object('producto_id', leche, 'cantidad', 3))),
+    jsonb_build_object('esperado', 'sin_stock: Manteca 200 g',
+      'lineas', jsonb_build_array(
+        jsonb_build_object('producto_id', pan, 'cantidad', 1),
+        jsonb_build_object('producto_id', manteca, 'cantidad', 1))),
+    -- un «|» dentro del nombre sale como «/»: el separador « | » no se confunde
+    jsonb_build_object('esperado', 'sin_stock: Manteca 200 g | Vino / Malbec',
+      'lineas', jsonb_build_array(
+        jsonb_build_object('producto_id', vino, 'cantidad', 1),
+        jsonb_build_object('producto_id', manteca, 'cantidad', 1)))
+  );
+  -- El rechazo vuelve como respuesta (no como excepción, que desharía los topes de abuso). Cada caso desde
+  -- otra conexión: los rechazos tienen su propio tope por conexión (5 cada 10 minutos)
+  for caso in select value from jsonb_array_elements(casos) loop
+    i := i + 1;
+    perform set_config('request.headers', jsonb_build_object('cf-connecting-ip', '203.0.113.' || (100 + i))::text, true);
+    r := public.landing_pedido(base || jsonb_build_object('lineas', caso -> 'lineas'));
+    if r is distinct from jsonb_build_object('ok', false, 'error', 'sin_stock', 'message', caso ->> 'esperado') then
+      raise exception 'FALLO: respuesta de stock inesperada %, se esperaba %', r, caso ->> 'esperado';
+    end if;
+  end loop;
+  perform set_config('request.headers', '{"cf-connecting-ip":"203.0.113.77"}', true);
+
+  -- El pedido con carrito que entra por landing_recibir pasa por el mismo control
+  r := public.landing_recibir(jsonb_build_object(
+    'slug', 'prueba-landing-stock',
+    'answers', jsonb_build_object('n', 'Recibir Rechazo', 'e', 'rechazo@prueba.invalid'),
+    'lineas', jsonb_build_array(jsonb_build_object('producto_id', leche, 'cantidad', 6))));
+  if r is distinct from '{"ok": false, "error": "sin_stock", "message": "sin_stock: Leche Entera 1 L"}'::jsonb then
+    raise exception 'FALLO: respuesta inesperada de landing_recibir sin stock: %', r;
+  end if;
+
+  -- Tope por conexión: tras 5 rechazos, esa conexión no puede mandar nada a esa landing (ni algo que sí hay)
+  perform set_config('request.headers', '{"cf-connecting-ip":"203.0.113.90"}', true);
+  for i in 1..5 loop
+    r := public.landing_pedido(base || jsonb_build_object('lineas', jsonb_build_array(
+      jsonb_build_object('producto_id', manteca, 'cantidad', i))));
+    if r ->> 'error' is distinct from 'sin_stock' then raise exception 'FALLO: rechazo % del tope: %', i, r; end if;
+  end loop;
+  begin
+    perform public.landing_pedido(base || jsonb_build_object('lineas', jsonb_build_array(
+      jsonb_build_object('producto_id', pan, 'cantidad', 1))));
+    raise exception 'FALLO: pasado el tope de rechazos la conexión siguió pidiendo';
+  exception when sqlstate 'P0001' then
+    if sqlerrm like 'FALLO:%' then raise; end if;
+    get stacked diagnostics v_detail = pg_exception_detail;
+    if v_detail is distinct from 'rate_limited' then raise exception 'FALLO: tope de rechazos: % / %', sqlerrm, v_detail; end if;
+  end;
+  begin
+    perform public.landing_recibir(jsonb_build_object('slug', 'prueba-landing-stock',
+      'answers', jsonb_build_object('n', 'Recibir Rechazo', 'e', 'rechazo2@prueba.invalid')));
+    raise exception 'FALLO: pasado el tope de rechazos la conexión siguió enviando el formulario';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'rate_limited' then raise; end if;
+  end;
+  perform set_config('request.headers', '{"cf-connecting-ip":"203.0.113.77"}', true);
+
+  -- Lo que hay alcanza (justo, y con un producto que no controla stock)
+  r := public.landing_pedido(base || jsonb_build_object('nombre', 'Comprador Ok', 'lineas', jsonb_build_array(
+    jsonb_build_object('producto_id', pan, 'cantidad', 20), jsonb_build_object('producto_id', leche, 'cantidad', 5))));
+  if r ->> 'pedido_id' is null then raise exception 'FALLO: un pedido con stock suficiente no se creó'; end if;
+  r := public.landing_pedido(base || jsonb_build_object('nombre', 'Comprador Justo', 'lineas', jsonb_build_array(
+    jsonb_build_object('producto_id', queso, 'cantidad', 3))));
+  if r ->> 'pedido_id' is null then raise exception 'FALLO: pedir exactamente el stock disponible se rechazó'; end if;
+end $$;
+reset role;
+
+-- Los rechazados no dejaron nada (ni cliente ni pedido); los manuales no tienen el control; sin el módulo, tampoco
+do $$
+declare
+  ids bigint[] := string_to_array(current_setting('t.ls'), ',')::bigint[];
+  c bigint := ids[1]; manteca bigint := ids[3]; cl bigint := ids[7]; yogur bigint := ids[6]; r jsonb; nombres text; lid bigint;
+begin
+  if exists (select 1 from public.clientes where cuenta_id = c and apellido in ('Rechazo')) then
+    raise exception 'FALLO: un pedido rechazado por stock dejó un cliente creado';
+  end if;
+  if (select count(*) from public.pedidos where cuenta_id = c and origen = 'landing') <> 2 then
+    raise exception 'FALLO: debía haber exactamente 2 pedidos de landing';
+  end if;
+  if (select count(*) from public.landing_envios where landing_slug = 'prueba-landing-stock') <> 2
+     or exists (select 1 from public.actividades a join public.clientes k on k.id = a.cliente_id
+                where a.cuenta_id = c and k.apellido = 'Rechazo') then
+    raise exception 'FALLO: un rechazo por stock dejó un envío o una nota';
+  end if;
+  -- 5 + 1 + 5 rechazos y 2 pedidos: los rechazos gastaron cupo (antes se deshacía con la transacción)
+  select l.id into lid from public.landings l where l.slug = 'prueba-landing-stock';
+  if coalesce((select n from privado.limites where clave = 'envio:landing:' || lid), 0) < 13
+     or coalesce((select n from privado.limites where clave = 'envio:cuenta:' || c), 0) < 13 then
+    raise exception 'FALLO: los rechazos por stock no gastaron cupo: %',
+      (select jsonb_object_agg(clave, n) from privado.limites where clave like 'envio:%:' || lid or clave = 'envio:cuenta:' || c);
+  end if;
+  perform set_config('request.headers', '{"cf-connecting-ip":"203.0.113.90"}', true);
+  if (select n from privado.limites where clave = 'sin_stock:' || lid || ':' || privado.ip_hash()) is distinct from 5 then
+    raise exception 'FALLO: el tope de rechazos por conexión no quedó en 5';
+  end if;
+  perform set_config('request.headers', '', true);
+  -- Pedido manual de un producto sin stock: sigue permitido
+  insert into public.pedidos (cliente_id, origen, tipo_entrega, productos)
+    values (cl, 'manual', 'retiro', jsonb_build_array(jsonb_build_object('producto_id', manteca, 'cantidad', 4)));
+  insert into public.pedidos (cliente_id, origen, tipo_entrega, productos)
+    values (cl, 'whatsapp', 'retiro', jsonb_build_array(jsonb_build_object('producto_id', manteca, 'cantidad', 4)));
+  -- Sin el módulo stock en la cuenta, el stock cargado no se mira
+  update public.cuentas set modulos = array['panel', 'clientes', 'pedidos', 'landings', 'productos']::text[] where id = c;
+  select string_agg(e ->> 'nombre', ' | ' order by e ->> 'nombre') into nombres
+  from jsonb_array_elements(public.landing_productos('prueba-landing-stock')) e;
+  if nombres is distinct from 'Leche Entera 1 L | Manteca 200 g | Pan Lactal | Queso Cremoso | Vino | Malbec | Yogur' then
+    raise exception 'FALLO: sin el módulo stock el catálogo no vuelve a listar todo: %', nombres;
+  end if;
+end $$;
+select set_config('request.headers', '{"cf-connecting-ip":"203.0.113.78"}', true);
+set local role anon;
+do $$
+declare
+  ids bigint[] := string_to_array(current_setting('t.ls'), ',')::bigint[];
+  r jsonb;
+begin
+  r := public.landing_pedido(jsonb_build_object('slug', 'prueba-landing-stock', 'nombre', 'Comprador Libre',
+    'telefono', '1155550002', 'entrega', 'retiro',
+    'lineas', jsonb_build_array(jsonb_build_object('producto_id', ids[3], 'cantidad', 2))));
+  if r ->> 'pedido_id' is null then raise exception 'FALLO: sin el módulo stock el pedido de un producto sin stock se rechazó'; end if;
+end $$;
+reset role;
+select set_config('request.headers', '', true);
+
+-- ----------------------------------------------------------------------------
+-- Marca por cuenta (logo y color): la pone la plataforma, la leen los de la cuenta
+-- ----------------------------------------------------------------------------
+do $$
+begin
+  if not has_table_privilege('authenticated', 'public.cuentas', 'select')
+     or has_table_privilege('authenticated', 'public.cuentas', 'update')
+     or has_table_privilege('authenticated', 'public.cuentas', 'insert')
+     or has_table_privilege('authenticated', 'public.cuentas', 'delete') then
+    raise exception 'FALLO: authenticated debe leer cuentas (grant de tabla) y no escribirlas';
+  end if;
+  if not exists (select 1 from storage.buckets where id = 'marcas' and public and file_size_limit = 524288
+                 and allowed_mime_types = array['image/png', 'image/jpeg', 'image/webp']) then
+    raise exception 'FALLO: el bucket marcas no quedó como se esperaba';
+  end if;
+  -- El CHECK de la tabla también ata el logo a la carpeta de la cuenta (aunque escriba alguien con más permisos)
+  begin
+    update public.cuentas set marca_logo = current_setting('t.x') || '/logo.png' where id = current_setting('t.y')::bigint;
+    raise exception 'FALLO: el CHECK aceptó un logo de otra cuenta';
+  exception when check_violation then null; end;
+  begin
+    update public.cuentas set marca_color = '#ABCDEF' where id = current_setting('t.y')::bigint;
+    raise exception 'FALLO: el CHECK aceptó un color en mayúscula';
+  exception when check_violation then null; end;
+end $$;
+
+-- Plataforma (adminX): guarda, valida y sube logos
+select set_config('request.jwt.claim.sub', current_setting('t.ax'), true);
+set local role authenticated;
+do $$
+declare
+  x bigint := current_setting('t.x')::bigint; y bigint := current_setting('t.y')::bigint;
+  r jsonb; c jsonb;
+begin
+  r := public.cuenta_marca_guardar(x, ' #1A2B3C ', x || '/logo_x-1.png');
+  if r <> jsonb_build_object('marca_color', '#1a2b3c', 'marca_logo', x || '/logo_x-1.png') then
+    raise exception 'FALLO: cuenta_marca_guardar (X): %', r;
+  end if;
+  r := public.cuenta_marca_guardar(y, '#00ff7f', y || '/Logo.webp');
+  if r <> jsonb_build_object('marca_color', '#00ff7f', 'marca_logo', y || '/Logo.webp') then
+    raise exception 'FALLO: cuenta_marca_guardar (Y): %', r;
+  end if;
+
+  for c in select value from jsonb_array_elements(jsonb_build_array(
+    jsonb_build_object('color', '1a2b3c'), jsonb_build_object('color', '#12345'), jsonb_build_object('color', '#1234567'),
+    jsonb_build_object('color', '#GGGGGG'), jsonb_build_object('color', 'red'),
+    jsonb_build_object('logo', x || '/logo.png'),             -- carpeta de otra cuenta
+    jsonb_build_object('logo', y || '/logo.svg'),             -- SVG no
+    jsonb_build_object('logo', y || '/logo.jpeg'),
+    jsonb_build_object('logo', 'logo.png'),
+    jsonb_build_object('logo', y || '/../logo.png'),
+    jsonb_build_object('logo', y || '/a b.png'),
+    jsonb_build_object('logo', y || '/' || repeat('a', 65) || '.png'),
+    jsonb_build_object('logo', y || '/sub/logo.png')
+  )) loop
+    begin
+      perform public.cuenta_marca_guardar(y, c ->> 'color', c ->> 'logo');
+      raise exception 'FALLO: cuenta_marca_guardar aceptó %', c;
+    exception when sqlstate '22023' then null; end;
+  end loop;
+  begin
+    perform public.cuenta_marca_guardar(-1, null, null);
+    raise exception 'FALLO: cuenta_marca_guardar aceptó una cuenta inexistente';
+  exception when sqlstate '22023' then null; end;
+  begin
+    perform public.cuenta_marca_guardar(null, null, null);
+    raise exception 'FALLO: cuenta_marca_guardar aceptó una cuenta null';
+  exception when sqlstate '22023' then null; end;
+
+  -- Storage: sube a la carpeta de una cuenta que existe, con el mismo formato que marca_logo
+  insert into storage.objects (bucket_id, name) values ('marcas', y || '/Logo.webp');
+  update storage.objects set name = y || '/Logo2.webp' where bucket_id = 'marcas' and name = y || '/Logo.webp';
+  if not found then raise exception 'FALLO: la plataforma no pudo reemplazar un logo'; end if;
+  for c in select value from jsonb_array_elements(jsonb_build_array(
+    '999999999999/logo.png', y || '/logo.svg', y || '/sub/logo.png', 'logo.png', 'abc/logo.png'
+  )) loop
+    begin
+      insert into storage.objects (bucket_id, name) values ('marcas', c #>> '{}');
+      raise exception 'FALLO: storage aceptó %', c;
+    exception when insufficient_privilege then null; end;
+  end loop;
+end $$;
+reset role;
+
+-- Vendedor de X: ve la marca de su cuenta y no la de Y
+select set_config('request.jwt.claim.sub', current_setting('t.vx'), true);
+set local role authenticated;
+do $$
+begin
+  if not exists (select 1 from public.cuentas where id = current_setting('t.x')::bigint
+                 and marca_color = '#1a2b3c' and marca_logo = current_setting('t.x') || '/logo_x-1.png') then
+    raise exception 'FALLO: el vendedor no ve la marca de su cuenta';
+  end if;
+  if exists (select 1 from public.cuentas where id = current_setting('t.y')::bigint) then
+    raise exception 'FALLO: el vendedor de X ve la cuenta Y (y su marca)';
+  end if;
+  if exists (select 1 from storage.objects where bucket_id = 'marcas') then
+    raise exception 'FALLO: alguien que no es la plataforma lista el bucket marcas';
+  end if;
+end $$;
+reset role;
+
+-- Administrador de Y (no plataforma): ve su marca, no la de X, y no la puede cambiar por ningún lado
+select set_config('request.jwt.claim.sub', current_setting('t.ay'), true);
+set local role authenticated;
+do $$
+declare y bigint := current_setting('t.y')::bigint;
+begin
+  if not exists (select 1 from public.cuentas where id = y and marca_color = '#00ff7f' and marca_logo = y || '/Logo.webp') then
+    raise exception 'FALLO: el administrador no ve la marca de su cuenta';
+  end if;
+  if exists (select 1 from public.cuentas where id = current_setting('t.x')::bigint) then
+    raise exception 'FALLO: el administrador de Y ve la cuenta X';
+  end if;
+  begin
+    perform public.cuenta_marca_guardar(y, '#000000', null);
+    raise exception 'FALLO: un administrador de cuenta cambió su marca';
+  exception when sqlstate '42501' then
+    if sqlerrm <> 'Solo el administrador de Dealflow puede cambiar la marca' then raise; end if;
+  end;
+  begin
+    update public.cuentas set marca_color = '#000000' where id = y;
+    raise exception 'FALLO: un administrador de cuenta actualizó cuentas directo';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into storage.objects (bucket_id, name) values ('marcas', y || '/mio.png');
+    raise exception 'FALLO: un administrador de cuenta subió un logo';
+  exception when insufficient_privilege then null; end;
+  update storage.objects set name = y || '/otro.webp' where bucket_id = 'marcas';
+  delete from storage.objects where bucket_id = 'marcas';
+end $$;
+reset role;
+
+-- Plataforma: el logo sigue ahí, se puede borrar, y la marca vuelve a la de Dealflow con null o ''
+select set_config('request.jwt.claim.sub', current_setting('t.ax'), true);
+set local role authenticated;
+do $$
+declare y bigint := current_setting('t.y')::bigint; r jsonb;
+begin
+  if (select count(*) from storage.objects where bucket_id = 'marcas' and name = y || '/Logo2.webp') <> 1 then
+    raise exception 'FALLO: un no-plataforma tocó el bucket marcas';
+  end if;
+  delete from storage.objects where bucket_id = 'marcas' and name = y || '/Logo2.webp';
+  if not found then raise exception 'FALLO: la plataforma no pudo borrar un logo'; end if;
+  r := public.cuenta_marca_guardar(y, null, '');
+  if r <> '{"marca_color": null, "marca_logo": null}'::jsonb then raise exception 'FALLO: volver a la marca de Dealflow (Y): %', r; end if;
+  r := public.cuenta_marca_guardar(current_setting('t.x')::bigint, '  ', null);
+  if r <> '{"marca_color": null, "marca_logo": null}'::jsonb then raise exception 'FALLO: volver a la marca de Dealflow (X): %', r; end if;
+end $$;
+reset role;
+
+-- ----------------------------------------------------------------------------
+-- 20261205110000: un cliente con ventas no se borra, conteos de las vistas, doble envío de un pedido
+-- ----------------------------------------------------------------------------
+update public.cuentas set modulos = modulos || array['stock']::text[]
+where id = current_setting('t.x')::bigint and not (modulos @> array['stock']::text[]);
+
+select set_config('request.jwt.claim.sub', current_setting('t.ax'), true);
+set local role authenticated;
+do $$
+declare
+  v_prod bigint; v_otro bigint; c_pedido bigint; c_ganada bigint; c_libre bigint; v_ped bigint; v_op bigint;
+  v_stock numeric; n int;
+begin
+  insert into public.productos (nombre, precio) values ('Prueba ventas', 100) returning id into v_prod;
+  insert into public.productos (nombre, precio) values ('Prueba ventas 2', 50) returning id into v_otro;
+  perform public.stock_configurar(v_prod, true, 0, 10);
+
+  -- con un pedido entregado (genera la venta y descuenta 2 del stock)
+  insert into public.clientes (tipo, nombre, apellido) values ('persona', 'Con', 'Pedido') returning id into c_pedido;
+  insert into public.pedidos (cliente_id, tipo_entrega, productos)
+    values (c_pedido, 'retiro', jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2)))
+    returning id into v_ped;
+  perform public.pedido_cambiar_estado(v_ped, 'entregado', null);
+  select sum(cantidad) into v_stock from public.stock_movimientos where producto_id = v_prod;
+  if v_stock <> 8 then raise exception 'FALLO: el stock tras entregar debía ser 8 y es %', v_stock; end if;
+
+  begin
+    delete from public.clientes where id = c_pedido;
+    raise exception 'FALLO: se borró un cliente con un pedido entregado';
+  exception when sqlstate '23503' then
+    if sqlerrm <> 'El cliente tiene ventas registradas: marcalo como inactivo en vez de borrarlo' then raise; end if;
+  end;
+  select sum(cantidad) into v_stock from public.stock_movimientos where producto_id = v_prod;
+  if v_stock <> 8 then raise exception 'FALLO: intentar borrar el cliente cambió el stock a %', v_stock; end if;
+  if not exists (select 1 from public.pedidos where id = v_ped and estado = 'entregado') then
+    raise exception 'FALLO: el pedido entregado no sobrevivió al intento de borrar su cliente';
+  end if;
+
+  -- con una oportunidad ganada (sin pedido)
+  insert into public.clientes (tipo, nombre, apellido) values ('persona', 'Con', 'Ganada') returning id into c_ganada;
+  insert into public.oportunidades (cliente_id, producto_servicio, productos)
+    values (c_ganada, 'Venta directa', jsonb_build_array(
+      jsonb_build_object('producto_id', v_otro, 'cantidad', 1),
+      jsonb_build_object('producto_id', v_prod, 'cantidad', 1)))
+    returning id into v_op;
+  update public.oportunidades set resultado = 'ganada', fecha_cierre = now() where id = v_op;
+  begin
+    delete from public.clientes where id = c_ganada;
+    raise exception 'FALLO: se borró un cliente con una venta ganada';
+  exception when sqlstate '23503' then null;
+  end;
+
+  -- sin ventas (una oportunidad abierta y un pedido nuevo): se borra con todo lo suyo
+  insert into public.clientes (tipo, nombre, apellido) values ('persona', 'Sin', 'Ventas') returning id into c_libre;
+  insert into public.oportunidades (cliente_id, producto_servicio, productos)
+    values (c_libre, 'Abierta', jsonb_build_array(jsonb_build_object('producto_id', v_otro, 'cantidad', 1)));
+  insert into public.pedidos (cliente_id, tipo_entrega, productos)
+    values (c_libre, 'retiro', jsonb_build_array(jsonb_build_object('producto_id', v_otro, 'cantidad', 1)));
+  delete from public.clientes where id = c_libre;
+  if not found then raise exception 'FALLO: no se pudo borrar un cliente sin ventas'; end if;
+  if exists (select 1 from public.pedidos where cliente_id = c_libre) then
+    raise exception 'FALLO: el borrado del cliente sin ventas dejó pedidos';
+  end if;
+
+  -- productos_resumen y etiquetas_resumen cuentan lo mismo que el `@>` de antes (con RLS, como el CRM)
+  select count(*) into n
+  from public.productos_resumen pr
+  where pr.oportunidades <> (select count(*) from public.oportunidades o
+                             where o.productos @> jsonb_build_array(jsonb_build_object('producto_id', pr.id)))
+     or pr.pedidos <> (select count(*) from public.pedidos pe
+                       where pe.productos @> jsonb_build_array(jsonb_build_object('producto_id', pr.id)));
+  if n <> 0 then raise exception 'FALLO: productos_resumen cuenta distinto que antes en % productos', n; end if;
+  -- v_prod: la venta del pedido entregado + la ganada directa; un pedido
+  if (select oportunidades from public.productos_resumen where id = v_prod) <> 2
+     or (select pedidos from public.productos_resumen where id = v_prod) <> 1
+     or (select oportunidades from public.productos_resumen where id = v_otro) < 1 then
+    raise exception 'FALLO: productos_resumen no ve las ventas de prueba';
+  end if;
+  update public.clientes set etiquetas = array(select id from public.etiquetas order by id limit 1) where id = c_ganada;
+  select count(*) into n
+  from public.etiquetas_resumen er
+  where er.clientes <> (select count(*) from public.clientes c where c.etiquetas @> array[er.id]);
+  if n <> 0 then raise exception 'FALLO: etiquetas_resumen cuenta distinto que antes en % etiquetas', n; end if;
+end $$;
+reset role;
+
+-- Doble envío del mismo pedido desde la landing: devuelve el mismo pedido. La misma clave en otra cuenta es
+-- otro pedido (la clave es única por cuenta).
+delete from privado.limites;
+select set_config('request.jwt.claim.sub', '', true);
+set local role anon;
+do $$
+declare r1 jsonb; r2 jsonb; r3 jsonb;
+begin
+  r1 := public.landing_recibir(jsonb_build_object(
+    'slug', 'prueba-aislamiento-y', 'clave', 'clave-doble-envio',
+    'answers', jsonb_build_object('n', 'Doble Envio', 'e', 'doble@prueba.invalid'),
+    'lineas', jsonb_build_array(jsonb_build_object('producto_id', current_setting('t.p_y')::bigint, 'cantidad', 1))
+  ));
+  r2 := public.landing_recibir(jsonb_build_object(
+    'slug', 'prueba-aislamiento-y', 'clave', 'clave-doble-envio',
+    'answers', jsonb_build_object('n', 'Doble Envio', 'e', 'doble@prueba.invalid'),
+    'lineas', jsonb_build_array(jsonb_build_object('producto_id', current_setting('t.p_y')::bigint, 'cantidad', 1))
+  ));
+  if r1 ->> 'pedido_id' is null or r1 ->> 'pedido_id' is distinct from r2 ->> 'pedido_id' then
+    raise exception 'FALLO: el doble envío no devolvió el mismo pedido: % / %', r1, r2;
+  end if;
+  r3 := public.landing_recibir(jsonb_build_object(
+    'slug', 'prueba-aislamiento-x', 'clave', 'clave-doble-envio',
+    'answers', jsonb_build_object('n', 'Otra Cuenta', 'e', 'otra@prueba.invalid'),
+    'lineas', jsonb_build_array(jsonb_build_object('producto_id', current_setting('t.p_x')::bigint, 'cantidad', 1))
+  ));
+  if r3 ->> 'pedido_id' is null or r3 ->> 'pedido_id' = r1 ->> 'pedido_id' then
+    raise exception 'FALLO: la misma clave en otra cuenta no creó su propio pedido: %', r3;
+  end if;
+end $$;
+reset role;
+do $$
+begin
+  if (select count(*) from public.pedidos where clave_idempotencia = 'clave-doble-envio'
+        and cuenta_id = current_setting('t.y')::bigint) <> 1 then
+    raise exception 'FALLO: el doble envío creó más de un pedido';
+  end if;
+  if (select count(*) from public.clientes where email = 'doble@prueba.invalid') <> 1 then
+    raise exception 'FALLO: el doble envío creó el cliente dos veces';
+  end if;
 end $$;
 
 select 'aislamiento_ok' as resultado;

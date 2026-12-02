@@ -201,7 +201,15 @@ export const ImportarProductosDialog = ({
         setError(leida.problema);
         return;
       }
-      setExistentes(await cargarExistentes());
+      try {
+        setExistentes(await cargarExistentes());
+      } catch {
+        // No es culpa del archivo: no se pudo leer el catálogo del CRM
+        setError(
+          "No se pudieron leer los productos del CRM. Revisá tu conexión y probá de nuevo.",
+        );
+        return;
+      }
       setArchivo(seleccion.name);
       setLectura(leida);
       setFiltrarFecha(leida.conVigencia);
@@ -513,9 +521,15 @@ export const ImportarProductosDialog = ({
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{fila.nombre}</span>
-                        {fila.descripcion && (
+                        {(fila.codigoBarras || fila.codigo) && (
                           <span className="block truncate text-xs text-muted-foreground">
-                            {fila.descripcion}
+                            {[
+                              fila.codigoBarras &&
+                                `Cód. barras ${fila.codigoBarras}`,
+                              fila.codigo && `Cód. ${fila.codigo}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
                           </span>
                         )}
                       </span>
@@ -551,10 +565,10 @@ export const ImportarProductosDialog = ({
                       <span className="w-14 shrink-0 text-xs text-muted-foreground tabular-nums">
                         Fila {fila.numero}
                       </span>
-                      <span className="truncate">
+                      <span className="min-w-0 flex-1 truncate">
                         {fila.nombre || "(sin nombre)"}
                       </span>
-                      <span className="ml-auto shrink-0 text-right text-xs text-destructive">
+                      <span className="ml-auto max-w-[55%] min-w-0 text-right text-xs text-destructive">
                         {motivo}
                       </span>
                     </li>

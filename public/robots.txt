@@ -1,3 +1,4 @@
 # https://www.robotstxt.org/robotstxt.html
+# El CRM es privado: no hace falta que los buscadores lo indexen
 User-agent: *
-Disallow:
+Disallow: /

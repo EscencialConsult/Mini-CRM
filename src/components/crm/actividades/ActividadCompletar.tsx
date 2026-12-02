@@ -24,7 +24,7 @@ export const ActividadCompletar = ({ actividad }: { actividad: Actividad }) => {
       type="button"
       size="sm"
       variant={completar ? "success-ghost" : "ghost"}
-      className="shrink-0"
+      className="min-h-10 shrink-0"
       onClick={(evento) => {
         evento.stopPropagation();
         actualizar(

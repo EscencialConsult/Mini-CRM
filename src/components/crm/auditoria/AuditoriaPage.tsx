@@ -1,5 +1,7 @@
 import { useGetOne } from "ra-core";
 
+import { Button } from "@/components/ui/button";
+
 import { formatFechaHora } from "../domain/format";
 import {
   ACCIONES_AUDITORIA,
@@ -54,14 +56,35 @@ const DetalleAuditoria = ({
   id: string;
   onClose: () => void;
 }) => {
-  const { data: registro, isPending } = useGetOne<RegistroAuditoria>(
-    "auditoria",
-    {
-      id: Number(id),
-    },
-  );
+  const {
+    data: registro,
+    isPending,
+    refetch,
+  } = useGetOne<RegistroAuditoria>("auditoria", {
+    id: Number(id),
+  });
   if (isPending) return <DialogoCargando onClose={onClose} />;
-  if (!registro) return null;
+  // Sin esto la URL quedaba en /auditoria/x/show con la pantalla vacía
+  if (!registro) {
+    return (
+      <RecordDialog title="Cambio" size="md" onClose={onClose}>
+        <div
+          role="alert"
+          className="m-6 flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"
+        >
+          <p>No se pudo cargar este cambio. Puede que ya no exista.</p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="min-h-10"
+            onClick={() => void refetch()}
+          >
+            Reintentar
+          </Button>
+        </div>
+      </RecordDialog>
+    );
+  }
 
   return (
     <RecordDialog

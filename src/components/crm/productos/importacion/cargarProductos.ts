@@ -1,6 +1,7 @@
 import { getSupabaseClient } from "../../providers/supabase";
 import {
   claveNombre,
+  descripcionConCodigos,
   resumirResultadoStock,
   tandas,
   type Analisis,
@@ -8,6 +9,14 @@ import {
   type FilaProducto,
   type ProductoExistente,
 } from "./interpretar";
+
+/**
+ * ¿La base tiene las columnas `productos.codigo_barras` y `productos.codigo` (migración 20261204100000)?
+ * Con `true`: los códigos se guardan en sus columnas, la descripción queda vacía y los productos que ya existen
+ * se reconocen también por código. Con `false` (hasta que se aplique la migración): los códigos van en la
+ * descripción, como antes, y el cruce con lo existente es solo por nombre. Cambiar a `true` al aplicarla.
+ */
+export const PRODUCTOS_CON_CODIGOS = true;
 
 const PAGINA = 1000;
 /** Productos por request al crear (y por tanda de reintento). */
@@ -20,22 +29,41 @@ const TANDA_NOMBRES = 100;
 const PARALELO = 10;
 const ESPERAS_REINTENTO_MS = [1500, 4000];
 
+interface FilaExistente {
+  id: number | string;
+  nombre: string;
+  precio: number | string;
+  codigo_barras?: string | null;
+  codigo?: string | null;
+}
+
 /** Todos los productos que ya hay en el CRM (los que la persona puede ver), de a mil. */
 export const cargarExistentes = async (): Promise<ProductoExistente[]> => {
   const supabase = getSupabaseClient();
   const salida: ProductoExistente[] = [];
+  // Texto (no un literal) para que el tipo de la fila lo decida este archivo y no el de las columnas
+  const columnas: string = PRODUCTOS_CON_CODIGOS
+    ? "id, nombre, precio, codigo_barras, codigo"
+    : "id, nombre, precio";
   for (let desde = 0; ; desde += PAGINA) {
-    const { data, error } = await supabase
+    const { data: crudo, error } = await supabase
       .from("productos")
-      .select("id, nombre, precio")
+      .select(columnas)
       .order("id")
       .range(desde, desde + PAGINA - 1);
     if (error) throw new Error(error.message);
+    const data = crudo as unknown as FilaExistente[] | null;
     for (const fila of data ?? []) {
       salida.push({
         id: Number(fila.id),
         nombre: String(fila.nombre),
         precio: Number(fila.precio),
+        ...(PRODUCTOS_CON_CODIGOS
+          ? {
+              codigoBarras: fila.codigo_barras ?? null,
+              codigo: fila.codigo ?? null,
+            }
+          : {}),
       });
     }
     if ((data?.length ?? 0) < PAGINA) return salida;
@@ -129,11 +157,21 @@ const conReintento = async <
   return resultado;
 };
 
-const aRegistro = (fila: FilaProducto) => ({
+/** Lo que se inserta de cada producto nuevo (con las columnas de códigos o, si faltan, con los códigos en la descripción). */
+export const aRegistro = (
+  fila: FilaProducto,
+  conCodigos: boolean = PRODUCTOS_CON_CODIGOS,
+) => ({
   nombre: fila.nombre,
   precio: fila.precio,
-  descripcion: fila.descripcion,
   activo: true,
+  ...(conCodigos
+    ? {
+        descripcion: null,
+        codigo_barras: fila.codigoBarras,
+        codigo: fila.codigo,
+      }
+    : { descripcion: descripcionConCodigos(fila) }),
 });
 
 /** Los ids de productos por nombre (en tandas, sin traer el catálogo entero). Clave: nombre sin mayúsculas ni espacios de más. */

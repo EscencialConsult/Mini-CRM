@@ -239,6 +239,13 @@ export const LandingEditor = ({ landing: initial }: { landing: Landing }) => {
     },
     [saveNow],
   );
+  // Closing or reloading the tab can't wait for the save: the browser asks first
+  useEffect(() => {
+    if (saveState === "saved") return;
+    const avisar = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", avisar);
+    return () => window.removeEventListener("beforeunload", avisar);
+  }, [saveState]);
 
   const goTo = useCallback((next: LandingEditorTarget) => {
     setTab(next.tab);
@@ -333,7 +340,7 @@ export const LandingEditor = ({ landing: initial }: { landing: Landing }) => {
             asChild
             variant="ghost"
             size="icon"
-            className="size-8 shrink-0"
+            className="size-10 shrink-0"
             aria-label={translate("resources.landings.name", {
               smart_count: 2,
             })}
@@ -451,7 +458,7 @@ export const LandingEditor = ({ landing: initial }: { landing: Landing }) => {
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="size-8"
+                className="size-10"
                 disabled={!canUndo}
                 aria-label={translate(`${EDITOR}.canvas.undo`)}
                 title={translate(`${EDITOR}.canvas.undo`)}
@@ -463,7 +470,7 @@ export const LandingEditor = ({ landing: initial }: { landing: Landing }) => {
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="size-8"
+                className="size-10"
                 disabled={!canRedo}
                 aria-label={translate(`${EDITOR}.canvas.redo`)}
                 title={translate(`${EDITOR}.canvas.redo`)}

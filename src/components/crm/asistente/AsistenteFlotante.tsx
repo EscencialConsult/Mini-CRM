@@ -41,6 +41,8 @@ type RespuestaAsistente = {
 };
 
 const MAX_CARACTERES = 2000;
+/** Los mensajes que usa el servidor (netlify/functions/asistente.ts, MAX_HISTORIAL). */
+const MAX_HISTORIAL = 8;
 
 const llamarAsistente = async (cuerpo: Cuerpo): Promise<RespuestaAsistente> => {
   const { data } = await getSupabaseClient().auth.getSession();
@@ -51,21 +53,32 @@ const llamarAsistente = async (cuerpo: Cuerpo): Promise<RespuestaAsistente> => {
   const payload =
     "mensajes" in cuerpo
       ? {
-          mensajes: cuerpo.mensajes.map(({ role, content }) => ({
-            role,
-            content,
-          })),
+          // El servidor acepta hasta 20 mensajes de hasta 2000 caracteres y usa los últimos 8: mandar el
+          // historial entero rompía la charla a partir de la pregunta 11 (o tras una respuesta larga).
+          mensajes: cuerpo.mensajes
+            .slice(-MAX_HISTORIAL)
+            .map(({ role, content }) => ({
+              role,
+              content: content.slice(0, MAX_CARACTERES),
+            })),
         }
       : cuerpo;
 
-  const res = await fetch("/api/asistente", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(payload),
-  });
+  let res: Response;
+  try {
+    res = await fetch("/api/asistente", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(
+      "No se pudo conectar con el asistente. Revisá tu conexión e intentá de nuevo.",
+    );
+  }
   const salida = (await res
     .json()
     .catch(() => null)) as RespuestaAsistente | null;

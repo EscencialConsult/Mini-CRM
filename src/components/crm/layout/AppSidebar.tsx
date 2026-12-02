@@ -45,6 +45,7 @@ import {
   IconoDifusiones,
   IconoLandings,
   IconoStock,
+  IconoWhatsapp,
   IconoOportunidades,
   IconoPedidos,
   IconoProductos,
@@ -56,6 +57,7 @@ import { PerfilDialog } from "./PerfilDialog";
 import { RemindersBell } from "./RemindersBell";
 import { useRecordatorios } from "./useRecordatorios";
 import { Wordmark } from "./Wordmark";
+import { urlDeLogo, useLogoDeCuenta } from "../marca/marca";
 
 interface ItemNavegacion {
   /** Sin módulo: solo el administrador (Usuarios, Canales). */
@@ -203,6 +205,12 @@ export const AppSidebar = () => {
         activo: estaEn("/productos"),
       },
       {
+        to: "/whatsapp",
+        etiqueta: "WhatsApp",
+        Icono: IconoWhatsapp,
+        activo: estaEn("/whatsapp"),
+      },
+      {
         to: "/canales",
         etiqueta: "Canales",
         Icono: IconoCanales,
@@ -225,7 +233,18 @@ export const AppSidebar = () => {
     ] satisfies ItemNavegacion[]
   ).filter(visible);
 
-  const logoMarca = <img className="size-10 shrink-0" src={logo} alt="" />;
+  // Con logo propio de la cuenta, el menú muestra el de la empresa en lugar del de Dealflow
+  const logoCuenta = useLogoDeCuenta();
+  const urlLogoCuenta = urlDeLogo(logoCuenta.ruta);
+  const logoMarca = urlLogoCuenta ? (
+    <img
+      className="size-10 shrink-0 rounded-md object-contain"
+      src={urlLogoCuenta}
+      alt=""
+    />
+  ) : (
+    <img className="size-10 shrink-0" src={logo} alt="" />
+  );
 
   const renderGrupo = (
     items: ItemNavegacion[],
@@ -294,7 +313,13 @@ export const AppSidebar = () => {
             className="flex min-w-0 items-center gap-3 text-sidebar-foreground no-underline group-data-[collapsible=icon]:hidden"
           >
             {logoMarca}
-            <Wordmark className="truncate text-2xl" />
+            {urlLogoCuenta ? (
+              <span className="truncate font-titulo text-lg font-semibold">
+                {logoCuenta.nombre}
+              </span>
+            ) : (
+              <Wordmark className="truncate text-2xl" />
+            )}
           </Link>
           <SidebarTrigger
             className="size-9 shrink-0 text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden"

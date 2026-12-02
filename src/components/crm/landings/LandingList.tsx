@@ -172,7 +172,7 @@ const LandingCard = ({
               <Button
                 size="icon"
                 variant="outline"
-                className="size-8"
+                className="size-10"
                 aria-label={t("more")}
                 title={t("more")}
               >

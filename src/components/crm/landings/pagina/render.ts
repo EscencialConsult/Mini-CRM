@@ -181,7 +181,7 @@ p:last-child{margin-bottom:0}
 .btn:hover{filter:brightness(1.08)}
 .btn:active{transform:translateY(1px)}
 .btn:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
-.btn-sm{padding:9px 16px;font-size:.92rem}
+.btn-sm{padding:9px 16px;font-size:.92rem;min-height:44px}
 .btn-on-dark{background:#fff;color:#0f172a}
 .top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .top-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:66px}
@@ -214,7 +214,7 @@ ${heroIsDark ? ".top{background:rgba(14,13,17,.92);border-bottom-color:rgba(255,
 .field{display:block}
 .field-label{display:block;font-weight:600;font-size:.88rem;margin-bottom:5px}
 .req{color:#b91c1c}
-input[type=text],input[type=email],input[type=tel],select,textarea{width:100%;padding:11px 12px;border:1px solid #cbd5e1;border-radius:max(6px,calc(var(--radius) - 4px));font:inherit;color:inherit;background:#fff}
+input[type=text],input[type=email],input[type=tel],input[type=search],select,textarea{width:100%;padding:11px 12px;border:1px solid #cbd5e1;border-radius:max(6px,calc(var(--radius) - 4px));font:inherit;color:inherit;background:#fff}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--primary);outline-offset:1px;border-color:transparent}
 textarea{min-height:88px;resize:vertical}
 fieldset{border:0;padding:0;margin:0}
@@ -250,6 +250,7 @@ legend{padding:0}
 .module summary::-webkit-details-marker{display:none}
 .num{color:var(--primary);font-variant-numeric:tabular-nums}
 .meta{margin-left:auto;color:var(--muted);font-size:.875rem;font-weight:500;white-space:nowrap}
+@media (max-width:600px){.meta{white-space:normal}}
 .module-body{padding:0 20px 18px;color:var(--muted)}
 .band{background:var(--primary);color:var(--on-primary)}
 .stats-row{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));text-align:center}
@@ -300,7 +301,7 @@ footer a{color:#fff}
 .wa-dialog p{color:var(--muted);font-size:.94rem;margin:0 0 14px}
 .wa-dialog .field{margin-bottom:12px}
 .wa-send{width:100%;background:#25d366;color:#07361f}
-.wa-close{float:right;border:0;background:none;font-size:1.4rem;line-height:1;color:var(--muted);cursor:pointer;padding:0 0 0 12px}
+.wa-close{float:right;border:0;background:none;font-size:1.4rem;line-height:1;color:var(--muted);cursor:pointer;padding:0;width:44px;height:44px;margin:-10px -10px 0 2px;display:inline-flex;align-items:center;justify-content:center}
 .wa-note{display:block;font-size:.78rem;color:var(--muted);margin-top:10px}
 .step{margin:0 0 24px;padding:0;border:0;min-width:0}
 .step-title{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:0;font-size:1.1rem;font-weight:800;line-height:1.2}
@@ -337,6 +338,12 @@ footer a{color:#fff}
 .bar.w40{width:40%}
 @keyframes shimmer{to{background-position:-200% 0}}
 .cart-status{color:var(--muted);margin:0 0 10px}
+.cart-search{margin:0 0 14px}
+.cart-search input{min-height:44px}
+.cart-note{color:var(--muted);margin:0 0 12px;font-size:.92rem}
+.cart-note[hidden]{display:none}
+.shop-card[hidden]{display:none}
+@media (max-width:600px){.shop-img-initial{display:none}}
 .cart-status .btn{min-height:44px;margin-left:6px}
 .mini-cart{background:var(--tint);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
 .mini-cart h4{margin:0 0 12px;font-size:1.05rem;font-weight:800}
@@ -348,7 +355,7 @@ footer a{color:#fff}
 .cart-table th{padding:8px 10px;border-bottom:2px solid var(--line);color:var(--muted);font-size:.8rem;font-weight:700;letter-spacing:.04em;text-align:left;text-transform:uppercase}
 .cart-table td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle;font-variant-numeric:tabular-nums}
 .cart-table .cell-num{text-align:right}
-.cart-table .cell-name{font-weight:600;overflow-wrap:break-word}
+.cart-table .cell-name{font-weight:600;overflow-wrap:anywhere}
 .cart-table .cell-sub{font-weight:700;white-space:nowrap}
 .cart-table .cell-remove{width:52px;padding:2px}
 .line-remove{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--ink);font-size:1.5rem;line-height:1;cursor:pointer}
@@ -877,7 +884,7 @@ const initialOf = (name: string) =>
  */
 const previewProduct = (producto: ProductoPagina) => {
   const description = producto.descripcion?.trim();
-  return `<li class="shop-card"><div class="shop-img" aria-hidden="true"><span>${initialOf(producto.nombre)}</span></div><div class="shop-body"><h4 class="shop-name">${esc(producto.nombre)}</h4>${description ? `<p class="shop-desc">${esc(description)}</p>` : ""}<div class="shop-price">${esc(formatCarritoMoneda(producto.precio))}</div></div><div class="shop-action"><button type="button" class="btn shop-add" data-cart-preview aria-label="Agregar ${esc(producto.nombre)} al carrito">Agregar al carrito</button></div></li>`;
+  return `<li class="shop-card"><div class="shop-img shop-img-initial" aria-hidden="true"><span>${initialOf(producto.nombre)}</span></div><div class="shop-body"><h4 class="shop-name">${esc(producto.nombre)}</h4>${description ? `<p class="shop-desc">${esc(description)}</p>` : ""}<div class="shop-price">${esc(formatCarritoMoneda(producto.precio))}</div></div><div class="shop-action"><button type="button" class="btn shop-add" data-cart-preview aria-label="Agregar ${esc(producto.nombre)} al carrito">Agregar al carrito</button></div></li>`;
 };
 
 /** «Tu carrito», the cart table of a shop: empty at first, filled by the script. */
@@ -908,6 +915,9 @@ const renderPedido = (content: LandingContent, options: RenderOptions) => {
   let main: string;
   if (dynamic) {
     main = `<p class="cart-status sr-only" id="cart-status" role="status" tabindex="-1">Cargando productos…</p>
+<div class="cart-search" id="cart-search" role="search" hidden><label class="sr-only" for="cart-search-input">Buscar un producto</label><input type="search" id="cart-search-input" placeholder="Buscar un producto" autocomplete="off" enterkeyhint="search"></div>
+<p class="cart-note" id="cart-search-empty" role="status" hidden></p>
+<p class="cart-note" id="cart-limit" hidden>Podés pedir hasta ${CARRITO_MAX_LINEAS} productos distintos por pedido.</p>
 <ul class="cart-products" id="cart-products" tabindex="-1"></ul>`;
   } else if (!state) {
     main = `<p class="cart-status">Los productos se muestran en la página publicada.</p>`;
@@ -960,7 +970,7 @@ ${address("Dirección de entrega")}
 /** On phones, a bar that takes the visitor back to the order while they keep reading. */
 const renderBarraPedido = (content: LandingContent, scripted: boolean) =>
   content.carrito.activo && scripted
-    ? `<div class="cart-bar" id="cart-bar" role="region" aria-label="Resumen del pedido" hidden><span class="cart-bar-text" id="cart-bar-text"></span><a href="#pedido" id="cart-bar-link">Ver pedido</a></div>`
+    ? `<div class="cart-bar" id="cart-bar" role="region" aria-label="Resumen del pedido" hidden><span class="cart-bar-text" id="cart-bar-text"></span><a href="#mini-cart-title" id="cart-bar-link">Ver pedido</a></div>`
     : "";
 
 /** Without JavaScript the button is a plain link: the chat always opens. */
@@ -1093,8 +1103,8 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
   };
 
   // One visit per browser session; a failure here never bothers the visitor
-  if (!config.preview && !memory.get("landing-visit")) {
-    memory.set("landing-visit", "1");
+  if (!config.preview && !memory.get("landing-visit:" + config.slug)) {
+    memory.set("landing-visit:" + config.slug, "1");
     post({ event: "visit" }).catch(noop);
   }
 
@@ -1106,9 +1116,9 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
     if (value) utm[key] = value;
   });
   if (Object.keys(utm).length) {
-    memory.set("landing-utm", JSON.stringify(utm));
+    memory.set("landing-utm:" + config.slug, JSON.stringify(utm));
   } else {
-    try { utm = JSON.parse(memory.get("landing-utm") || "{}"); } catch (e) { utm = {}; }
+    try { utm = JSON.parse(memory.get("landing-utm:" + config.slug) || "{}"); } catch (e) { utm = {}; }
   }
 
   var trackLead = function () {
@@ -1134,6 +1144,41 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
       field.focus();
     }
   };
+  // <sin-stock> Cuando una línea pide más de lo que hay, la base avisa "sin_stock: Nombre | Otro" de dos formas:
+  // como error P0001 (message) o, desde los wrappers que cuentan el tope de envíos, como respuesta 200 con
+  // ok: false y el mismo texto en message, mensaje o error. Devuelve el texto para el visitante, o "" si es otra
+  // cosa. Lo prueba scripts/probar-landing-sin-stock.mjs.
+  var sinStockText = function (body) {
+    var found = null;
+    if (body && typeof body === "object") {
+      ["message", "mensaje", "error"].forEach(function (key) {
+        if (!found && typeof body[key] === "string") found = /^\\s*sin_stock\\s*:([\\s\\S]*)$/i.exec(body[key]);
+      });
+      // Solo el código (error: "sin_stock") y, si vienen, los nombres como lista en productos
+      if (!found && body.ok === false && /^\\s*sin_stock\\s*$/i.test(String(body.error || ""))) {
+        found = [
+          "",
+          Array.isArray(body.productos)
+            ? body.productos
+                .filter(function (name) { return typeof name === "string"; })
+                .map(function (name) { return name.replace(/\\|/g, "/"); })
+                .join("|")
+            : ""
+        ];
+      }
+    }
+    if (!found) return "";
+    var names = found[1]
+      .split("|")
+      .map(function (name) { return name.replace(/\\s+/g, " ").trim(); })
+      .filter(function (name) { return name.length > 0; })
+      .map(function (name) { return name.length > 80 ? name.slice(0, 79) + "\\u2026" : name; });
+    if (!names.length) return "Se agotó o no alcanza alguno de los productos. Sacalo o bajá la cantidad del carrito.";
+    var shown = names.slice(0, 6).join(", ");
+    if (names.length > 6) shown += " y " + (names.length - 6) + " más";
+    return "Se agotó o no alcanza: " + shown + ". Sacalo o bajá la cantidad del carrito.";
+  };
+  // </sin-stock>
   var valueOf = function (field) {
     if (field.type === "checkbox") {
       return [].slice
@@ -1195,6 +1240,10 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
     var cartBar = document.getElementById("cart-bar");
     var cartBarText = document.getElementById("cart-bar-text");
     var cartAnnounce = document.getElementById("cart-announce");
+    var searchBox = document.getElementById("cart-search");
+    var searchInput = document.getElementById("cart-search-input");
+    var searchEmpty = document.getElementById("cart-search-empty");
+    var limitNote = document.getElementById("cart-limit");
     var products = [];
     var quantities = {};
     var announcedCount = 0;
@@ -1303,6 +1352,7 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
       if (count === 0) cartAnnounce.textContent = "";
       announcedCount = count;
       if (!busy) button.textContent = count > 0 ? cart.buttonLabel : cart.sendLabel;
+      if (limitNote) limitNote.hidden = count < cart.maxLines;
       updateBar();
       // Until the products load, nothing is chosen yet: the saved order must survive
       if (loaded) {
@@ -1313,7 +1363,11 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
         var amount = quantities[id] || 0;
         card.classList.toggle("in-cart", amount > 0);
         card.querySelector("[data-add]").hidden = amount > 0;
-        card.querySelector("[data-add]").disabled = count >= cart.maxLines;
+        var add = card.querySelector("[data-add]");
+        add.disabled = count >= cart.maxLines;
+        // A disabled button says why: the limit of distinct products per order
+        add.textContent = add.disabled ? "Máximo " + cart.maxLines + " productos" : "Agregar al carrito";
+        if (add.disabled) { add.setAttribute("aria-describedby", "cart-limit"); } else { add.removeAttribute("aria-describedby"); }
         card.querySelector(".qty").hidden = amount === 0;
         card.querySelector("output").textContent = String(amount);
         card.querySelector("[data-more]").disabled = amount >= cart.maxQuantity;
@@ -1338,6 +1392,28 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
       control.addEventListener("click", function () { change(id, delta); });
       return control;
     };
+    // A long catalog (a store with hundreds of products) gets a search box; it filters here, by name
+    var SEARCH_FROM = 8;
+    // Combining accents (U+0300 to U+036F), built without escapes: this script lives in a template literal
+    var ACCENTS = new RegExp("[" + String.fromCharCode(0x300) + "-" + String.fromCharCode(0x36f) + "]", "g");
+    var plain = function (text) {
+      return String(text || "").normalize("NFD").replace(ACCENTS, "").toLowerCase().replace(/ +/g, " ").trim();
+    };
+    var applySearch = function () {
+      if (!searchInput || !searchEmpty) return;
+      var typed = searchInput.value.trim();
+      var wanted = plain(typed);
+      var shown = 0;
+      [].slice.call(cartList.querySelectorAll("li[data-id]")).forEach(function (card) {
+        var product = products.filter(function (item) { return String(item.id) === card.getAttribute("data-id"); })[0];
+        var match = !wanted || (product && plain(product.nombre).indexOf(wanted) >= 0);
+        card.hidden = !match;
+        if (match) shown++;
+      });
+      searchEmpty.hidden = !(wanted && shown === 0);
+      searchEmpty.textContent = wanted && shown === 0 ? "No hay productos con «" + typed + "»." : "";
+    };
+    if (searchInput) searchInput.addEventListener("input", applySearch);
     var showSkeleton = function () {
       cartList.textContent = "";
       for (var index = 0; index < 3; index++) {
@@ -1357,7 +1433,8 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
       products.forEach(function (product) {
         var card = element("li", "shop-card");
         card.setAttribute("data-id", String(product.id));
-        var picture = element("div", "shop-img");
+        // Only the initial (no real picture): hidden on phones so a long catalog stays short
+        var picture = element("div", "shop-img shop-img-initial");
         picture.setAttribute("aria-hidden", "true");
         picture.appendChild(element("span", "", initial(product.nombre)));
         card.appendChild(picture);
@@ -1385,6 +1462,8 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
         cartList.appendChild(card);
       });
       refresh();
+      if (searchBox) searchBox.hidden = products.length <= SEARCH_FROM;
+      applySearch();
     };
     var showStatus = function (text, visible, failed) {
       cartStatus.className = visible ? "cart-status" : "cart-status sr-only";
@@ -1545,14 +1624,19 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
     config.fields.forEach(function (field) {
       var value = valueOf(field);
       answers[field.id] = value;
-      if (field.required && !value.length && !missing) missing = field.label;
+      if (field.required && !value.length && !missing) missing = field;
       if (field.type === "phone" && value.length && !shortPhone) {
         var phoneDigits = value.replace(/\\D/g, "").length;
         if (phoneDigits < 8 || phoneDigits > 15) shortPhone = field;
       }
     });
     if (missing) {
-      showError("Completá este campo: " + missing);
+      showError(
+        "Completá este campo: " + missing.label,
+        missing.type === "radio" || missing.type === "checkbox"
+          ? form.querySelector('input[name="' + missing.id + '"]')
+          : form.elements[missing.id]
+      );
       return;
     }
     if (shortPhone) {
@@ -1603,7 +1687,8 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
           .json()
           .catch(function () { return {}; })
           .then(function (body) {
-            if (!response.ok) throw body;
+            // A 200 with ok: false is a rejection (e.g. sin_stock): nothing was saved, so it goes the error way
+            if (!response.ok || (body && body.ok === false)) throw body;
             return body;
           });
       })
@@ -1619,6 +1704,8 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
         if (cartApi) { cartApi.refresh(); } else { button.textContent = original; }
         if (body && body.message === "rate_limited") {
           showError("Recibimos varios envíos desde tu conexión. Volvé a intentarlo en unos minutos.");
+        } else if (sinStockText(body)) {
+          showError(sinStockText(body));
         } else if (body && body.hint === "landing_pedido" && typeof body.message === "string" && body.message.length > 0 && body.message.length <= 160) {
           showError(body.message);
         } else if (body && body.message === "invalid" && body.details === "consent") {
@@ -1638,6 +1725,9 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
           }
         } else if (body && body.message === "not_found") {
           showError("Esta página no está recibiendo envíos en este momento. Probá de nuevo más tarde.");
+        } else if (body instanceof Error) {
+          // fetch failed: no connection, nothing reached the server
+          showError("No pudimos conectarnos. Revisá tu conexión a internet e intentá de nuevo.");
         } else {
           showError("No pudimos enviar tus datos. Revisá el formulario e intentalo de nuevo.");
         }
@@ -1689,6 +1779,8 @@ const pageScript = (content: LandingContent, options: RenderOptions) => {
       var open = function () {
         if (opened) return;
         opened = true;
+        // Back from WhatsApp, the button works again (a repeat joins the same client in the CRM)
+        waForm.querySelector("button[type=submit]").disabled = false;
         window.location.href = whatsappUrl(firstWord(name));
       };
       setTimeout(open, 4000);

@@ -15,6 +15,8 @@ export const NOMBRE_MAXIMO = 80;
 
 /** Lo más grande que entra en `precio numeric(14,2)`. */
 export const PRECIO_MAXIMO = 999_999_999_999.99;
+/** Largo máximo de un código (CHECK de la base: productos.codigo y productos.codigo_barras). */
+export const CODIGO_MAXIMO = 40;
 
 /** Si más de esta parte de los precios es menor a PRECIO_BAJO, se avisa. */
 export const UMBRAL_PRECIOS_BAJOS = 0.3;
@@ -300,8 +302,9 @@ export interface FilaProducto {
   nombre: string;
   /** Precio leído (puede ser 0, negativo o null si no se entendió). */
   precio: number | null;
-  /** «Cód. barras X · Cód. artículo Y», o null si no trae ninguno. */
-  descripcion: string | null;
+  /** Código de barras y código interno (los que traiga el archivo), ya sin espacios de más. */
+  codigoBarras: string | null;
+  codigo: string | null;
   /** Fecha de vigencia «YYYY-MM-DD», o null si no trae o no se entendió. */
   vigencia: string | null;
   /** Stock inicial y mínimo leídos (null si no vienen o no sirven). */
@@ -324,6 +327,23 @@ export interface Interpretacion {
   conVigencia: boolean;
   conStock: boolean;
 }
+
+/** «7,79134E+12»: un código largo que Excel convirtió en número. Ya no se puede recuperar. */
+const CIENTIFICA = /^\d+([.,]\d+)?e[+-]?\d+$/i;
+
+/**
+ * El texto con los códigos para guardarlos en la descripción: solo para bases que todavía no tienen las
+ * columnas `codigo_barras` y `codigo`. Con las columnas, la descripción queda vacía.
+ */
+export const descripcionConCodigos = (
+  fila: Pick<FilaProducto, "codigoBarras" | "codigo">,
+): string | null => {
+  const partes = [
+    fila.codigoBarras && `Cód. barras ${fila.codigoBarras}`,
+    fila.codigo && `Cód. artículo ${fila.codigo}`,
+  ].filter(Boolean);
+  return partes.length ? partes.join(" · ") : null;
+};
 
 const limpiarTexto = (valor: string | undefined): string =>
   (valor ?? "").replace(/\s+/g, " ").trim();
@@ -397,10 +417,6 @@ export const interpretarArchivo = (filas: string[][]): Interpretacion => {
     const precio = leerNumero(textoPrecio);
     const barras = limpiarTexto(celda(fila, "codigo_barras"));
     const codigo = limpiarTexto(celda(fila, "codigo"));
-    const partes = [
-      barras && `Cód. barras ${barras}`,
-      codigo && `Cód. artículo ${codigo}`,
-    ].filter(Boolean);
     const stock = leerNumero(celda(fila, "stock"));
     const minimo = leerNumero(celda(fila, "minimo"));
 
@@ -408,6 +424,16 @@ export const interpretarArchivo = (filas: string[][]): Interpretacion => {
     if (!nombre) error = "Falta el nombre";
     else if (nombre.length > NOMBRE_MAXIMO)
       error = `El nombre tiene más de ${NOMBRE_MAXIMO} caracteres`;
+    else if (barras.length > CODIGO_MAXIMO)
+      error = `El código de barras tiene más de ${CODIGO_MAXIMO} caracteres`;
+    else if (codigo.length > CODIGO_MAXIMO)
+      error = `El código tiene más de ${CODIGO_MAXIMO} caracteres`;
+    else if (CIENTIFICA.test(barras))
+      error =
+        "El código de barras viene en notación científica (el programa que abrió el archivo lo estropeó)";
+    else if (CIENTIFICA.test(codigo))
+      error =
+        "El código viene en notación científica (el programa que abrió el archivo lo estropeó)";
     else if (!textoPrecio) error = "Falta el precio";
     else if (precio === null) error = "El precio no es un número";
     else if (precio < 0) error = "El precio es negativo";
@@ -419,7 +445,8 @@ export const interpretarArchivo = (filas: string[][]): Interpretacion => {
       original: fila,
       nombre,
       precio,
-      descripcion: partes.length ? partes.join(" · ") : null,
+      codigoBarras: barras || null,
+      codigo: codigo || null,
       vigencia: leerFecha(celda(fila, "vigencia")),
       // Un stock que no sirve (negativo, enorme) no rechaza el producto: solo no se carga el stock
       stock: stock !== null && stock >= 0 && stock <= 99_999_999 ? stock : null,
@@ -452,14 +479,21 @@ export interface FilaAnalizada {
   veredicto: Veredicto;
   /** Por qué no se carga (null si se crea o se actualiza). */
   motivo: string | null;
-  /** Para «actualizar»: id del producto existente. */
+  /** Para «actualizar» y «existe»: id del producto existente. */
   idExistente?: number;
+  /** Por qué dato se reconoció al producto existente. */
+  coincidencia?: Coincidencia;
 }
+
+export type Coincidencia = "barras" | "codigo" | "nombre";
 
 export interface ProductoExistente {
   id: number;
   nombre: string;
   precio: number;
+  /** Solo si la base tiene las columnas de códigos. */
+  codigoBarras?: string | null;
+  codigo?: string | null;
 }
 
 export interface OpcionesAnalisis {
@@ -487,6 +521,39 @@ export interface Analisis {
   avisoPreciosViejos: boolean;
 }
 
+/** Los productos del CRM agrupados por un código (los sin código no entran). */
+const agruparPorCodigo = (
+  existentes: readonly ProductoExistente[],
+  codigoDe: (e: ProductoExistente) => string | null | undefined,
+): Map<string, ProductoExistente[]> => {
+  const mapa = new Map<string, ProductoExistente[]>();
+  for (const e of existentes) {
+    const codigo = codigoDe(e)?.trim();
+    if (!codigo) continue;
+    const lista = mapa.get(codigo);
+    if (lista) lista.push(e);
+    else mapa.set(codigo, [e]);
+  }
+  return mapa;
+};
+
+/**
+ * Entre los productos del CRM que tienen ese código: si hay uno solo, ese; si hay varios (la base no obliga a que
+ * el código sea único), el que además se llama igual; y si ninguno se llama igual, no se adivina (undefined).
+ */
+const elegirPorCodigo = (
+  candidatos: readonly ProductoExistente[] | undefined,
+  nombreClave: string,
+  coincidencia: Coincidencia,
+): { existente: ProductoExistente; coincidencia: Coincidencia } | undefined => {
+  if (!candidatos?.length) return undefined;
+  const elegido =
+    candidatos.length === 1
+      ? candidatos[0]
+      : candidatos.find((c) => claveNombre(c.nombre) === nombreClave);
+  return elegido ? { existente: elegido, coincidencia } : undefined;
+};
+
 const aFecha = (iso: string): string => iso.split("-").reverse().join("/");
 
 /**
@@ -504,12 +571,14 @@ export const analizar = (
     veredicto: Veredicto,
     motivo: string | null,
     idExistente?: number,
+    coincidencia?: Coincidencia,
   ) =>
     resultado.set(fila.numero, {
       fila,
       veredicto,
       motivo,
       ...(idExistente !== undefined ? { idExistente } : {}),
+      ...(coincidencia !== undefined ? { coincidencia } : {}),
     });
 
   // 1) Inválidas
@@ -550,6 +619,10 @@ export const analizar = (
   const existentePorNombre = new Map(
     existentes.map((e) => [claveNombre(e.nombre), e] as const),
   );
+  const porBarras = agruparPorCodigo(existentes, (e) => e.codigoBarras);
+  const porCodigo = agruparPorCodigo(existentes, (e) => e.codigo);
+  // Una ficha del CRM a la que ya apunta una fila: otra fila que apunte a la misma no la pisa
+  const reclamado = new Map<number, number>();
   for (const fila of sobrevivientes) {
     if (opciones.desde !== null) {
       if (!fila.vigencia) {
@@ -576,15 +649,66 @@ export const analizar = (
       poner(fila, "filtrada", `Precio menor al mínimo elegido`);
       continue;
     }
-    const existente = existentePorNombre.get(claveNombre(fila.nombre));
+    // Se reconoce por el código de barras si viene; si no, por el código; y por último por el nombre (que en la
+    // base es único: un producto con ese nombre ya existe aunque su código no coincida)
+    const nombreClave = claveNombre(fila.nombre);
+    const hallado =
+      (fila.codigoBarras
+        ? elegirPorCodigo(
+            porBarras.get(fila.codigoBarras),
+            nombreClave,
+            "barras",
+          )
+        : undefined) ??
+      (fila.codigo
+        ? elegirPorCodigo(porCodigo.get(fila.codigo), nombreClave, "codigo")
+        : undefined);
+    const existente = hallado
+      ? hallado.existente
+      : existentePorNombre.get(nombreClave);
+    const coincidencia: Coincidencia | undefined = hallado
+      ? hallado.coincidencia
+      : existente
+        ? "nombre"
+        : undefined;
     if (!existente) {
       poner(fila, "crear", null);
-    } else if (opciones.actualizarPrecios && existente.precio !== fila.precio) {
-      poner(fila, "actualizar", null, existente.id);
+      continue;
+    }
+    const otra = reclamado.get(existente.id);
+    if (otra !== undefined) {
+      poner(
+        fila,
+        "repetida",
+        `Apunta al mismo producto del CRM que la fila ${otra}: se usa esa`,
+      );
+      continue;
+    }
+    reclamado.set(existente.id, fila.numero);
+    const por =
+      coincidencia === "barras"
+        ? " (mismo código de barras)"
+        : coincidencia === "codigo"
+          ? " (mismo código)"
+          : "";
+    if (opciones.actualizarPrecios && existente.precio !== fila.precio) {
+      poner(fila, "actualizar", null, existente.id, coincidencia);
     } else if (opciones.actualizarPrecios) {
-      poner(fila, "existe", "Ya existe con el mismo precio", existente.id);
+      poner(
+        fila,
+        "existe",
+        `Ya existe con el mismo precio${por}`,
+        existente.id,
+        coincidencia,
+      );
     } else {
-      poner(fila, "existe", "Ya existe en el CRM", existente.id);
+      poner(
+        fila,
+        "existe",
+        `Ya existe en el CRM${por}`,
+        existente.id,
+        coincidencia,
+      );
     }
   }
 

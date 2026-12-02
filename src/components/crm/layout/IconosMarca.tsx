@@ -100,6 +100,13 @@ export const IconoStock = crear(
   </>,
 );
 
+export const IconoWhatsapp = crear(
+  <>
+    <path d="M4.5 19.5 5.8 15A8 8 0 1 1 9 18.2l-4.5 1.3Z" />
+    <path d="M9.2 8.8c.2 2.4 2.6 4.8 5 5l1.2-1.2-1.8-1-.8.8c-.9-.4-1.6-1.1-2-2l.8-.8-1-1.8-1.4 1Z" />
+  </>,
+);
+
 export const IconoCuentas = crear(
   <>
     <path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h7A1.5 1.5 0 0 1 15 5.5V20" />

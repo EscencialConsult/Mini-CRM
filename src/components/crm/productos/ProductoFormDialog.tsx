@@ -13,6 +13,16 @@ import { useRefrescarProductos } from "./useProductos";
 
 const aNulo = (valor: string): string | null => valor.trim() || null;
 
+// Los códigos se recortan en la base (trigger: espacios afuera, vacío = null). Acá solo el vacío pasa a null:
+// recortar en cada tecla se comería el espacio que se está por escribir en medio de un código.
+const codigoONulo = (valor: string): string | null =>
+  valor.trim() ? valor : null;
+const LARGO_CODIGO = 40;
+const validarCodigo = (valor: unknown) =>
+  typeof valor === "string" && valor.trim().length > LARGO_CODIGO
+    ? `Hasta ${LARGO_CODIGO} caracteres`
+    : undefined;
+
 const enUso = (producto: Producto) =>
   !!producto.oportunidades || !!producto.pedidos;
 
@@ -101,6 +111,24 @@ export const ProductoFormDialog = ({
         step={0.01}
         validate={[required(), minValue(0, "El precio no puede ser negativo")]}
       />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextInput
+          source="codigo_barras"
+          label="Código de barras"
+          helperText="Para buscarlo con el lector de códigos y cruzarlo con el recuento"
+          parse={codigoONulo}
+          validate={validarCodigo}
+          autoComplete="off"
+        />
+        <TextInput
+          source="codigo"
+          label="Código interno"
+          helperText="Para buscarlo con el lector de códigos y cruzarlo con el recuento"
+          parse={codigoONulo}
+          validate={validarCodigo}
+          autoComplete="off"
+        />
+      </div>
       <TextInput
         source="descripcion"
         label="Descripción"

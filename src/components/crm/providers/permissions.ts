@@ -49,6 +49,8 @@ const ACCIONES: Record<
     productos: TODAS,
     // Sin módulo: el catálogo de canales es solo del administrador
     canales: TODAS,
+    // Sin módulo: cómo contesta solo el WhatsApp de la empresa (solo el administrador)
+    whatsapp: ["list"],
     ventas: ["list"],
     // El historial se mira; el envío pasa por la función `kapso-difusion`
     difusiones: ["list", "show"],

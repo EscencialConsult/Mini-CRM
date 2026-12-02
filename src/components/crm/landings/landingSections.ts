@@ -93,11 +93,11 @@ const STARTERS: Record<
     title: "Cómo funciona",
     items: [
       item(
-        "Déjanos tus datos",
-        "Completa el formulario en menos de un minuto.",
+        "Dejanos tus datos",
+        "Completá el formulario en menos de un minuto.",
       ),
-      item("Te contactamos", "Conversamos sobre lo que necesitas."),
-      item("Empiezas", "[COMPLETAR: cuál es el siguiente paso]"),
+      item("Te contactamos", "Conversamos sobre lo que necesitás."),
+      item("Empezás", "[COMPLETAR: cuál es el siguiente paso]"),
     ],
   },
   modules: {
@@ -115,7 +115,7 @@ const STARTERS: Record<
     ],
   },
   testimonials: {
-    title: "Lo que dicen quienes ya pasaron por aquí",
+    title: "Lo que dicen quienes ya pasaron por acá",
     items: [
       item(
         "[COMPLETAR: nombre real]",
@@ -139,7 +139,7 @@ const STARTERS: Record<
       ),
     ],
   },
-  video: { title: "Míralo en un minuto" },
+  video: { title: "Miralo en un minuto" },
   about: {
     title: "Quiénes somos",
     text: "[COMPLETAR: quiénes son y por qué elegirlos]",
@@ -150,7 +150,7 @@ const STARTERS: Record<
   },
   cta: {
     title: "¿Conversamos?",
-    text: "Déjanos tus datos y te contamos todos los detalles.",
+    text: "Dejanos tus datos y te contamos todos los detalles.",
   },
 };
 

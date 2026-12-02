@@ -1,3 +1,4 @@
+import { textoDeErrorDeLaBase } from "../../providers/dataProvider";
 import { getSupabaseClient } from "../../providers/supabase";
 import {
   claveTelefono,
@@ -23,7 +24,10 @@ export const cargarExistentes = async (): Promise<Existentes> => {
       .select("email, telefono, documento")
       .order("id")
       .range(desde, desde + PAGINA - 1);
-    if (error) throw new Error(error.message);
+    if (error)
+      throw new Error(
+        textoDeErrorDeLaBase(error, "No se pudieron leer los clientes del CRM"),
+      );
     for (const fila of data ?? []) {
       if (fila.email) existentes.emails.add(String(fila.email).toLowerCase());
       const clave = claveTelefono(fila.telefono);
@@ -87,7 +91,13 @@ export const cargarClientes = async (
           .from("clientes")
           .insert(aRegistro(fila, opciones));
         if (errorFila) {
-          resultado.fallidas.push({ fila, motivo: errorFila.message });
+          resultado.fallidas.push({
+            fila,
+            motivo: textoDeErrorDeLaBase(
+              errorFila,
+              "La base rechazó el cliente",
+            ),
+          });
         } else {
           resultado.creados += 1;
         }

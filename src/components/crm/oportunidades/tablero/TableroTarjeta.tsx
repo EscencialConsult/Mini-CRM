@@ -51,7 +51,7 @@ const MenuTarjeta = ({
         type="button"
         variant="ghost"
         size="icon"
-        className="-mr-1.5 -mt-1 size-7 shrink-0 text-muted-foreground"
+        className="-mr-2.5 -mt-2.5 size-10 shrink-0 text-muted-foreground"
         aria-label={`Acciones de ${oportunidad.producto_servicio}`}
       >
         <Ellipsis />

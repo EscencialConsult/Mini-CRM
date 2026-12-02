@@ -17,7 +17,15 @@ import { pathToFileURL } from "node:url";
 
 const fuente = process.argv[2]
   ? resolve(process.argv[2])
-  : join(import.meta.dirname, "..", "src", "components", "crm", "providers", "authProvider.ts");
+  : join(
+      import.meta.dirname,
+      "..",
+      "src",
+      "components",
+      "crm",
+      "providers",
+      "authProvider.ts",
+    );
 
 // Las dependencias del archivo se reemplazan por piezas mínimas; los stubs viven en una carpeta temporal
 const carpeta = mkdtempSync(join(tmpdir(), "mini-crm-perfil-"));
@@ -27,19 +35,40 @@ const stub = (nombre, codigo) => {
 };
 // Código real y sin dependencias de la app: se usa tal cual, no se simula
 const PRUEBA_REAL = pathToFileURL(
-  join(import.meta.dirname, "..", "src", "components", "crm", "domain", "prueba.ts"),
+  join(
+    import.meta.dirname,
+    "..",
+    "src",
+    "components",
+    "crm",
+    "domain",
+    "prueba.ts",
+  ),
 ).href;
 const REEMPLAZOS = {
   "../domain/prueba": PRUEBA_REAL,
   "ra-core": stub("ra-core.mjs", "export const useGetIdentity = () => ({});"),
-  "ra-supabase-core": stub("ra-supabase-core.mjs", "export const supabaseAuthProvider = () => ({});"),
-  "../domain/modulos": stub("modulos.mjs", "export const tieneModulo = () => true;"),
-  "./permissions": stub("permissions.mjs", "export const puedeAcceder = () => true;"),
-  "./supabase": stub("supabase.mjs", "export const getSupabaseClient = () => globalThis.__clienteFalso;"),
+  "ra-supabase-core": stub(
+    "ra-supabase-core.mjs",
+    "export const supabaseAuthProvider = () => ({});",
+  ),
+  "../domain/modulos": stub(
+    "modulos.mjs",
+    "export const tieneModulo = () => true;",
+  ),
+  "./permissions": stub(
+    "permissions.mjs",
+    "export const puedeAcceder = () => true;",
+  ),
+  "./supabase": stub(
+    "supabase.mjs",
+    "export const getSupabaseClient = () => globalThis.__clienteFalso;",
+  ),
 };
 registerHooks({
   resolve(especificador, contexto, siguiente) {
-    if (REEMPLAZOS[especificador]) return { url: REEMPLAZOS[especificador], shortCircuit: true };
+    if (REEMPLAZOS[especificador])
+      return { url: REEMPLAZOS[especificador], shortCircuit: true };
     return siguiente(especificador, contexto);
   },
 });
@@ -72,36 +101,67 @@ const VALORES_CUENTA = {
  * (cuentas); `estado.cortada` simula un corte de red.
  */
 const crearCliente = (estado) => ({
-  auth: { getSession: async () => ({ data: { session: { user: { id: "u1" } } } }) },
+  auth: {
+    getSession: async () => ({ data: { session: { user: { id: "u1" } } } }),
+  },
   from: (tabla) => ({
     select: (columnas) => ({
       eq: () => ({
         maybeSingle: async () => {
           const pedidas = columnas.split(",").map((columna) => columna.trim());
           estado.consultas.push({ tabla, columnas: pedidas });
-          if (estado.cortada) return { data: null, error: { message: "TypeError: Failed to fetch" } };
-          const existentes = tabla === "cuentas" ? estado.columnasCuenta : estado.columnas;
+          if (estado.cortada)
+            return {
+              data: null,
+              error: { message: "TypeError: Failed to fetch" },
+            };
+          const existentes =
+            tabla === "cuentas" ? estado.columnasCuenta : estado.columnas;
           const valores = tabla === "cuentas" ? VALORES_CUENTA : VALORES;
           const falta = pedidas.find((columna) => !existentes.has(columna));
           if (falta) {
-            return { data: null, error: { code: "42703", message: `column ${tabla}.${falta} does not exist` } };
+            return {
+              data: null,
+              error: {
+                code: "42703",
+                message: `column ${tabla}.${falta} does not exist`,
+              },
+            };
           }
-          return { data: Object.fromEntries(pedidas.map((columna) => [columna, valores[columna]])), error: null };
+          return {
+            data: Object.fromEntries(
+              pedidas.map((columna) => [columna, valores[columna]]),
+            ),
+            error: null,
+          };
         },
       }),
     }),
   }),
 });
 
-const BASE = ["id", "nombre", "apellido", "email", "rol", "activo", "modulos", "creado_en"];
+const BASE = [
+  "id",
+  "nombre",
+  "apellido",
+  "email",
+  "rol",
+  "activo",
+  "modulos",
+  "creado_en",
+];
 const CUENTAS = ["cuenta_id", "plataforma"];
 const SEGURIDAD = ["debe_cambiar_clave"];
 const BASE_CUENTA = ["id", "nombre", "activa", "modulos", "max_usuarios"];
 const PRUEBA = ["prueba_hasta"];
+const MARCA = ["marca_color", "marca_logo"];
 
 let instancia = 0;
 // Cada escenario carga el módulo de nuevo (el query string evita la caché): arranca sin estado previo
-const cargar = async (columnas, columnasCuenta = [...BASE_CUENTA, ...PRUEBA]) => {
+const cargar = async (
+  columnas,
+  columnasCuenta = [...BASE_CUENTA, ...PRUEBA, ...MARCA],
+) => {
   const estado = {
     columnas: new Set(columnas),
     columnasCuenta: new Set(columnasCuenta),
@@ -112,14 +172,20 @@ const cargar = async (columnas, columnasCuenta = [...BASE_CUENTA, ...PRUEBA]) =>
   const modulo = await import(`${pathToFileURL(fuente).href}?i=${++instancia}`);
   return { modulo, estado };
 };
-const lecturasDeUsuarios = (estado) => estado.consultas.filter((consulta) => consulta.tabla === "usuarios");
-const lecturasDeCuentas = (estado) => estado.consultas.filter((consulta) => consulta.tabla === "cuentas");
+const lecturasDeUsuarios = (estado) =>
+  estado.consultas.filter((consulta) => consulta.tabla === "usuarios");
+const lecturasDeCuentas = (estado) =>
+  estado.consultas.filter((consulta) => consulta.tabla === "cuentas");
 
 const ESCENARIOS = [
   [
     "todas las migraciones aplicadas",
     async () => {
-      const { modulo, estado } = await cargar([...BASE, ...CUENTAS, ...SEGURIDAD]);
+      const { modulo, estado } = await cargar([
+        ...BASE,
+        ...CUENTAS,
+        ...SEGURIDAD,
+      ]);
       const perfil = await modulo.getPerfil();
       assert.equal(perfil.plataforma, true);
       assert.equal(perfil.cuenta_id, 7);
@@ -134,7 +200,11 @@ const ESCENARIOS = [
       const { modulo, estado } = await cargar([...BASE, ...CUENTAS]);
       const perfil = await modulo.getPerfil();
       assert.ok(perfil, "no devolvió perfil");
-      assert.equal(perfil.plataforma, true, "se perdió «plataforma»: el dueño no vería Cuentas");
+      assert.equal(
+        perfil.plataforma,
+        true,
+        "se perdió «plataforma»: el dueño no vería Cuentas",
+      );
       assert.equal(perfil.cuenta_id, 7, "se perdió «cuenta_id»");
       assert.equal(perfil.cuenta?.nombre, "Cuenta X", "no se cargó la cuenta");
       assert.equal(perfil.debe_cambiar_clave, undefined);
@@ -142,32 +212,60 @@ const ESCENARIOS = [
       // El nivel se recuerda: la próxima lectura no insiste con la columna que falta
       modulo.invalidarPerfil();
       await modulo.getPerfil();
-      assert.equal(lecturasDeUsuarios(estado).length, 3, "la segunda lectura volvió a probar el nivel más nuevo");
+      assert.equal(
+        lecturasDeUsuarios(estado).length,
+        3,
+        "la segunda lectura volvió a probar el nivel más nuevo",
+      );
     },
   ],
   [
     "cuenta con prueba gratis: llega el vencimiento",
     async () => {
-      const { modulo, estado } = await cargar([...BASE, ...CUENTAS, ...SEGURIDAD]);
+      const { modulo, estado } = await cargar([
+        ...BASE,
+        ...CUENTAS,
+        ...SEGURIDAD,
+      ]);
       const perfil = await modulo.getPerfil();
       assert.equal(perfil.cuenta?.prueba_hasta, "2099-01-01T00:00:00+00:00");
       assert.equal(lecturasDeCuentas(estado).length, 1);
     },
   ],
   [
+    "falta sólo la de la marca (logo y color): la prueba gratis llega igual",
+    async () => {
+      const { modulo, estado } = await cargar(
+        [...BASE, ...CUENTAS, ...SEGURIDAD],
+        [...BASE_CUENTA, ...PRUEBA],
+      );
+      const perfil = await modulo.getPerfil();
+      assert.equal(perfil.cuenta?.prueba_hasta, "2099-01-01T00:00:00+00:00");
+      assert.equal(perfil.cuenta.marca_color, undefined);
+      assert.equal(lecturasDeCuentas(estado).length, 2);
+    },
+  ],
+  [
     "falta sólo la de la prueba gratis (cuentas sin prueba_hasta): la cuenta se carga igual",
     async () => {
-      const { modulo, estado } = await cargar([...BASE, ...CUENTAS, ...SEGURIDAD], BASE_CUENTA);
+      const { modulo, estado } = await cargar(
+        [...BASE, ...CUENTAS, ...SEGURIDAD],
+        BASE_CUENTA,
+      );
       const perfil = await modulo.getPerfil();
-      assert.ok(perfil.cuenta, "se perdió la cuenta: no se limitaría nada por plan ni se vería que está suspendida");
+      assert.ok(
+        perfil.cuenta,
+        "se perdió la cuenta: no se limitaría nada por plan ni se vería que está suspendida",
+      );
       assert.equal(perfil.cuenta.nombre, "Cuenta X");
       assert.equal(perfil.cuenta.activa, true);
       assert.equal(perfil.cuenta.prueba_hasta, undefined);
-      assert.equal(lecturasDeCuentas(estado).length, 2);
+      // marca (falta) → prueba (falta) → base
+      assert.equal(lecturasDeCuentas(estado).length, 3);
       // El nivel se recuerda también para la cuenta
       modulo.invalidarPerfil();
       await modulo.getPerfil();
-      assert.equal(lecturasDeCuentas(estado).length, 3);
+      assert.equal(lecturasDeCuentas(estado).length, 4);
     },
   ],
   [
@@ -195,7 +293,11 @@ const ESCENARIOS = [
   [
     "corte de red: no devuelve perfil y NO baja de nivel (la próxima lectura vuelve a probar el completo)",
     async () => {
-      const { modulo, estado } = await cargar([...BASE, ...CUENTAS, ...SEGURIDAD]);
+      const { modulo, estado } = await cargar([
+        ...BASE,
+        ...CUENTAS,
+        ...SEGURIDAD,
+      ]);
       estado.cortada = true;
       assert.equal(await modulo.getPerfil(), undefined);
       assert.equal(lecturasDeUsuarios(estado).length, 1);
@@ -203,7 +305,11 @@ const ESCENARIOS = [
       modulo.invalidarPerfil();
       const perfil = await modulo.getPerfil();
       assert.equal(perfil.plataforma, true);
-      assert.equal(perfil.debe_cambiar_clave, false, "tras el corte quedó en un nivel más bajo");
+      assert.equal(
+        perfil.debe_cambiar_clave,
+        false,
+        "tras el corte quedó en un nivel más bajo",
+      );
     },
   ],
   [
@@ -217,7 +323,11 @@ const ESCENARIOS = [
         Date.now = () => ahora() + 11 * 60 * 1000;
         modulo.invalidarPerfil();
         const perfil = await modulo.getPerfil();
-        assert.equal(perfil.debe_cambiar_clave, false, "no volvió a probar el nivel completo");
+        assert.equal(
+          perfil.debe_cambiar_clave,
+          false,
+          "no volvió a probar el nivel completo",
+        );
       } finally {
         Date.now = ahora;
       }

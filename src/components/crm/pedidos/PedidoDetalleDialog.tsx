@@ -129,7 +129,8 @@ export const PedidoDetalleDialog = ({
             <CambiarEstadoPedido pedido={pedido} />
             {pedido.estado === "entregado" && (
               <p className="text-sm text-muted-foreground">
-                Entregado el {formatFechaHora(pedido.entregado_en)}.{" "}
+                {pedido.entregado_en &&
+                  `Entregado el ${formatFechaHora(pedido.entregado_en)}. `}
                 {pedido.prueba ? (
                   "Es un pedido de prueba: no cuenta como venta."
                 ) : pedido.venta_id && tiene("oportunidades") ? (

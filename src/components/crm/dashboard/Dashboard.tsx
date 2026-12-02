@@ -82,7 +82,7 @@ const Dashboard = () => {
         </Select>
       </header>
 
-      <Indicadores rango={rango} />
+      <Indicadores periodo={periodo} rango={rango} />
 
       {conOportunidades && (
         <div className="grid gap-4 lg:grid-cols-2">

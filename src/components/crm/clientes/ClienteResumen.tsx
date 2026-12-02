@@ -60,7 +60,7 @@ export const ClienteResumen = ({ cliente }: { cliente: Cliente }) => {
   const contactos = (
     <>
       {telefono && (
-        <Button asChild variant="outline" size="sm">
+        <Button asChild variant="outline" size="sm" className="min-h-10">
           <a href={telefono}>
             <Phone aria-hidden />
             Llamar
@@ -68,7 +68,7 @@ export const ClienteResumen = ({ cliente }: { cliente: Cliente }) => {
         </Button>
       )}
       {whatsapp && (
-        <Button asChild variant="outline" size="sm">
+        <Button asChild variant="outline" size="sm" className="min-h-10">
           <a href={whatsapp} target="_blank" rel="noopener noreferrer">
             <MessageCircle aria-hidden className="text-whatsapp" />
             WhatsApp
@@ -76,7 +76,7 @@ export const ClienteResumen = ({ cliente }: { cliente: Cliente }) => {
         </Button>
       )}
       {cliente.email && (
-        <Button asChild variant="outline" size="sm">
+        <Button asChild variant="outline" size="sm" className="min-h-10">
           <a href={`mailto:${cliente.email}`}>
             <Mail aria-hidden />
             Email

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-import { formatMoneda } from "../../domain/format";
+import { formatMoneda, formatNumero } from "../../domain/format";
 import type { EtapaOpcion } from "../../domain/options";
 import type { Oportunidad } from "../../domain/types";
 import type { Cierre } from "./cierre";
@@ -94,7 +94,7 @@ export const TableroColumna = ({
           {etapa.name}
         </h2>
         <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
-          {isPending ? "…" : totalVisible}
+          {isPending ? "…" : formatNumero(totalVisible)}
         </span>
         {!isPending && importe !== null && totalVisible > 0 && (
           <span className="ml-auto truncate text-xs tabular-nums text-muted-foreground">

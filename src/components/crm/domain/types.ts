@@ -74,6 +74,10 @@ export interface CuentaResumen {
    * Null o ausente = cuenta sin prueba (o la base todavía no tiene la columna).
    */
   prueba_hasta?: string | null;
+  /** Color de marca (#rrggbb) que eligió la plataforma; null = colores de Dealflow. */
+  marca_color?: string | null;
+  /** Logo de la cuenta en el bucket «marcas»; null = logo de Dealflow. */
+  marca_logo?: string | null;
 }
 
 /** Una cuenta tal como la lista la plataforma. */
@@ -180,6 +184,10 @@ export interface Producto extends RaRecord<number>, Autoria {
   precio: number;
   /** Inactivo: no se puede agregar a oportunidades (las que ya lo tienen lo conservan). */
   activo: boolean;
+  /** Para el lector de códigos y el recuento; hasta 40 caracteres, sin unicidad. */
+  codigo_barras?: string | null;
+  /** Código propio (SKU, artículo). */
+  codigo?: string | null;
   // Vista productos_resumen
   oportunidades?: number;
   pedidos?: number;

@@ -64,6 +64,32 @@ const notFound = (supabaseUrl: string, status: number, cacheable: boolean) =>
     headers: headersFor(supabaseUrl, cacheable),
   });
 
+/**
+ * Supabase caído o con error (5xx, red, respuesta ilegible): la página puede existir, pero no se pudo leer.
+ * Se dice eso, con 503 y sin caché en ningún lado, para no guardar el error ni decir que la página no existe.
+ */
+const PAGINA_NO_DISPONIBLE = `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Página no disponible por un momento</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;color:#374151;background:#f9fafb;text-align:center;padding:20px}h1{font-size:1.4rem;margin:0 0 8px}p{margin:0}</style>
+</head>
+<body><div><h1>No pudimos cargar esta página</h1><p>Volvé a intentar en unos minutos.</p></div></body>
+</html>`;
+
+const unavailable = (supabaseUrl: string) =>
+  new Response(PAGINA_NO_DISPONIBLE, {
+    status: 503,
+    headers: {
+      ...headersFor(supabaseUrl, false),
+      "cache-control": "no-store",
+      "retry-after": "60",
+    },
+  });
+
 /** "/rrhh" y "/rrhh/" son la página; "/rrhh/privacidad", su política. */
 const parsePath = (pathname: string) => {
   const [slug = "", page = "", ...rest] = pathname
@@ -93,7 +119,7 @@ export default async (request: Request, context: EdgeContext) => {
   const apiKey = Netlify.env.get("VITE_SB_PUBLISHABLE_KEY");
   if (!supabaseUrl || !apiKey) {
     console.error("landing.missing_environment");
-    return notFound("'none'", 503, false);
+    return unavailable("'none'");
   }
 
   let route: ReturnType<typeof parsePath>;
@@ -117,13 +143,25 @@ export default async (request: Request, context: EdgeContext) => {
     method: "POST",
     headers: { apikey: apiKey, "content-type": "application/json" },
     body: JSON.stringify({ p_slug: route.slug }),
+    // Una base colgada no deja la visita esperando para siempre
+    signal: AbortSignal.timeout(8000),
   }).catch((error) => {
-    console.error("landing.fetch_failed", error);
+    console.error("landing.fetch_failed", error instanceof Error ? error.name : "error");
     return null;
   });
-  if (!found?.ok) return notFound(supabaseUrl, 503, false);
+  // Red cortada, timeout o error de Supabase: la página puede existir, así que no se dice que no existe
+  if (!found?.ok) {
+    if (found) console.error("landing.rpc_failed", found.status);
+    return unavailable(supabaseUrl);
+  }
 
-  const landing = (await found.json()) as PublicLanding | null;
+  let landing: PublicLanding | null;
+  try {
+    landing = (await found.json()) as PublicLanding | null;
+  } catch {
+    console.error("landing.invalid_json");
+    return unavailable(supabaseUrl);
+  }
   if (!landing) return notFound(supabaseUrl, 404, true);
 
   const content = normalizeLandingContent(landing.contenido);

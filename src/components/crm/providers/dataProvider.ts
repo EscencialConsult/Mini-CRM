@@ -101,7 +101,16 @@ const RESOURCES: Record<string, ResourceConfig> = {
   productos: {
     table: "productos",
     view: "productos_resumen",
-    writable: ["nombre", "descripcion", "precio", "activo"],
+    writable: [
+      "nombre",
+      "descripcion",
+      "precio",
+      "activo",
+      // Grant de columna en 20261204100000; la base los recorta (vacío = null)
+      "codigo_barras",
+      "codigo",
+    ],
+    // `busqueda` de productos_resumen incluye los dos códigos
     busqueda: "sin_tildes",
   },
   // Stock: cuánto hay de cada producto y sus movimientos. Solo lectura: se escriben con
@@ -279,7 +288,22 @@ const traducirError = (error: unknown): unknown => {
     });
   }
   if (body.code === "42501") {
-    return new HttpError(body.message || MENSAJE_SIN_PERMISO, 403, body);
+    // Los de la base («permission denied…», «row-level security…») vienen en inglés: los propios, en español
+    const crudo =
+      /permission denied|row-level security|violates .*policy/i.test(
+        body.message ?? "",
+      );
+    return new HttpError(
+      (!crudo && body.message) || MENSAJE_SIN_PERMISO,
+      403,
+      body,
+    );
+  }
+  if (
+    body.code === "23514" &&
+    /productos_codigo(_barras)?_formato/.test(texto)
+  ) {
+    return new HttpError("El código admite hasta 40 caracteres", 400, body);
   }
   // Reglas de la base con mensaje propio (producto en uso, inactivo…)
   if (
@@ -304,7 +328,59 @@ const traducirError = (error: unknown): unknown => {
       body,
     );
   }
+  const generico = mensajeDeLaBaseEnIngles(body);
+  if (generico) return new HttpError(generico, error.status, body);
   return error;
+};
+
+/**
+ * Los mensajes por defecto de Postgres y PostgREST están en inglés y son técnicos («violates check constraint…»):
+ * el cliente ve uno en español según la clase de error. Los mensajes propios de las funciones (raise exception en
+ * español) no coinciden con estos textos y pasan tal cual.
+ */
+const mensajeDeLaBaseEnIngles = (body: PostgrestErrorBody): string | null => {
+  const mensaje = body.message ?? "";
+  // Sin respuesta del servidor postgrest-js devuelve «TypeError: Failed to fetch» (sin código)
+  if (
+    !body.code &&
+    /failed to fetch|networkerror|load failed|network request failed/i.test(
+      mensaje,
+    )
+  )
+    return "No se pudo conectar con el servidor. Revisá tu conexión e intentá de nuevo";
+  if (/duplicate key value/i.test(mensaje))
+    return "Ya existe un registro con esos datos";
+  if (/violates check constraint/i.test(mensaje))
+    return "Alguno de los datos no es válido: revisalos e intentá de nuevo";
+  if (/violates not-null constraint/i.test(mensaje))
+    return "Falta completar un dato obligatorio";
+  if (/value too long/i.test(mensaje))
+    return "Alguno de los textos es demasiado largo";
+  if (/out of range|numeric field overflow/i.test(mensaje))
+    return "Alguno de los números es demasiado grande";
+  if (/invalid input (syntax|value)/i.test(mensaje))
+    return "Alguno de los datos no tiene el formato correcto";
+  if (/statement timeout|canceling statement/i.test(mensaje))
+    return "La consulta tardó demasiado: probá de nuevo o con un filtro más acotado";
+  if (/^PGRST/.test(body.code ?? ""))
+    return "No se pudo completar la operación. Probá de nuevo en un momento";
+  return null;
+};
+
+/**
+ * El texto para el cliente de un error de Supabase/PostgREST que NO pasó por el dataProvider (cliente directo,
+ * importaciones fila por fila): misma traducción que el resto de la app.
+ */
+export const textoDeErrorDeLaBase = (
+  error:
+    { code?: string; message?: string; details?: string } | null | undefined,
+  porDefecto = "No se pudo completar la operación",
+): string => {
+  if (!error?.message) return porDefecto;
+  const traducido = traducirError(new HttpError(error.message, 400, error));
+  return traducido instanceof Error && traducido.message
+    ? traducido.message
+    : porDefecto;
 };
 
 const guard = async <T>(run: () => Promise<T>): Promise<T> => {
@@ -598,10 +674,8 @@ export const getDataProvider = (): CrmDataProvider => {
   ): Promise<T> => {
     const { data, error } = await client.rpc(funcion, args);
     if (error) {
-      throw new HttpError(
-        error.message,
-        error.code === "42501" ? 403 : 400,
-        error,
+      throw traducirError(
+        new HttpError(error.message, error.code === "42501" ? 403 : 400, error),
       );
     }
     return data as T;

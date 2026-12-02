@@ -35,12 +35,25 @@ const casos = [
     },
   ],
   [
-    "leerCantidad acepta coma y punto, máximo dos decimales",
+    "leerCantidad: es-AR (punto de miles, coma decimal), como el recuento; máximo dos decimales",
     () => {
       assert.equal(L.leerCantidad("12"), 12);
       assert.equal(L.leerCantidad("12,5"), 12.5);
       assert.equal(L.leerCantidad(" 12.25 "), 12.25);
-      assert.equal(L.leerCantidad("12.345"), null);
+      // Punto de miles: igual que leerNumero del recuento por archivo
+      assert.equal(L.leerCantidad("1.250"), 1250);
+      assert.equal(L.leerCantidad("12.345"), 12345);
+      assert.equal(L.leerCantidad("1.250,5"), 1250.5);
+      assert.equal(L.leerCantidad("1.250,75"), 1250.75);
+      assert.equal(L.leerCantidad("1.000.000"), 1000000);
+      assert.equal(L.leerCantidad("1 250"), 1250);
+      assert.equal(L.leerCantidad("-1.250"), -1250);
+      // Lo ambiguo o mal escrito no se adivina
+      assert.equal(L.leerCantidad("1.25,5"), null);
+      assert.equal(L.leerCantidad("1,250.5"), null);
+      assert.equal(L.leerCantidad("12,345"), null);
+      assert.equal(L.leerCantidad("0.250"), null);
+      assert.equal(L.leerCantidad("1..250"), null);
       assert.equal(L.leerCantidad("abc"), null);
       assert.equal(L.leerCantidad(""), null);
       assert.equal(L.leerCantidad("1e3"), null);

@@ -175,7 +175,9 @@ const casos = [
       const f = r.filas[0];
       assert.equal(f.nombre, "Leche");
       assert.equal(f.precio, 10.5);
-      assert.equal(f.descripcion, "Cód. barras 779 · Cód. artículo A1");
+      assert.equal(f.codigoBarras, "779");
+      assert.equal(f.codigo, "A1");
+      assert.equal("descripcion" in f, false);
       assert.equal(f.vigencia, "2025-06-01");
       assert.equal(f.stock, 4);
       assert.equal(f.minimo, 2);
@@ -246,9 +248,18 @@ const casos = [
     () => {
       const r = filasDe("Nombre;Precio\n  Leche   entera  ;5\n");
       assert.equal(r.filas[0].nombre, "Leche entera");
-      assert.equal(r.filas[0].descripcion, null);
+      assert.equal(r.filas[0].codigoBarras, null);
+      assert.equal(r.filas[0].codigo, null);
+      assert.equal(L.descripcionConCodigos(r.filas[0]), null);
+      assert.equal(
+        L.descripcionConCodigos({ codigoBarras: "779", codigo: "A1" }),
+        "Cód. barras 779 · Cód. artículo A1",
+      );
       const solo = filasDe("Nombre;Precio;Código\nLeche;5;L1\n");
-      assert.equal(solo.filas[0].descripcion, "Cód. artículo L1");
+      assert.equal(solo.filas[0].codigo, "L1");
+      assert.equal(solo.filas[0].codigoBarras, null);
+      // Para bases sin las columnas, los códigos todavía pueden ir en la descripción
+      assert.equal(L.descripcionConCodigos(solo.filas[0]), "Cód. artículo L1");
     },
   ],
   [
@@ -531,6 +542,158 @@ const casos = [
       );
     },
   ],
+  [
+    "códigos: «Código de barras» y «Código»/«Cod.Artículo» se leen en su campo, sin tocar la descripción",
+    () => {
+      for (const encabezado of [
+        "Código;Artículo;Código de barras;Precio;Vigencia",
+        "Cod.Artículo;Nombre;Cód. Barras;Precio;Vigencia",
+        "SKU;Producto;EAN13;Precio venta;Fecha",
+      ]) {
+        const r = filasDe(`${encabezado}\n00013;Leche entera;7791234567890;1.250,50;01/06/2026\n`);
+        assert.equal(r.problema, null, encabezado);
+        assert.equal(r.filas[0].codigo, "00013", encabezado);
+        assert.equal(r.filas[0].codigoBarras, "7791234567890", encabezado);
+        assert.equal(r.filas[0].precio, 1250.5);
+        assert.equal(r.filas[0].error, null);
+      }
+      // Los ceros a la izquierda se conservan (son texto)
+      assert.equal(filasDe("Nombre;Precio;Código\nA;1;000000000131114\n").filas[0].codigo, "000000000131114");
+      // Espacios de más
+      const e = filasDe("Nombre;Precio;Código de barras;Código\nA;1;  779 123 ;  X 1  \n").filas[0];
+      assert.equal(e.codigoBarras, "779 123");
+      assert.equal(e.codigo, "X 1");
+    },
+  ],
+  [
+    "códigos: demasiado largos (más de 40) o en notación científica invalidan la fila",
+    () => {
+      const largo = "1".repeat(41);
+      assert.match(
+        filasDe(`Nombre;Precio;Código de barras\nA;1;${largo}\n`).filas[0].error,
+        /código de barras tiene más de 40/,
+      );
+      assert.match(filasDe(`Nombre;Precio;Código\nA;1;${largo}\n`).filas[0].error, /código tiene más de 40/);
+      assert.equal(filasDe(`Nombre;Precio;Código\nA;1;${"1".repeat(40)}\n`).filas[0].error, null);
+      assert.match(
+        filasDe("Nombre;Precio;Código de barras\nA;1;7,79134E+12\n").filas[0].error,
+        /notación científica/,
+      );
+      assert.match(filasDe("Nombre;Precio;Código\nA;1;1.23E+14\n").filas[0].error, /notación científica/);
+      // Códigos con letras que parecen ciencia pero no lo son
+      assert.equal(filasDe("Nombre;Precio;Código\nA;1;E5\n").filas[0].error, null);
+      assert.equal(filasDe("Nombre;Precio;Código\nA;1;12E\n").filas[0].error, null);
+    },
+  ],
+  [
+    "ya existe: por código de barras (aunque cambie el nombre) antes que por nombre",
+    () => {
+      const existentes = [
+        { id: 1, nombre: "Leche Entera 1L", precio: 5, codigoBarras: "779111", codigo: null },
+        { id: 2, nombre: "Pan", precio: 3, codigoBarras: null, codigo: null },
+      ];
+      const texto = "Nombre;Precio;Código de barras\nLECHE ENTERA LITRO;7;779111\nPan;3;\nQueso;9;779999\n";
+      const a = analizarTexto(texto, existentes, { actualizarPrecios: true });
+      assert.deepEqual(a.actualizar.map((f) => [f.fila.nombre, f.idExistente, f.coincidencia]), [
+        ["LECHE ENTERA LITRO", 1, "barras"],
+      ]);
+      // Sin código en la fila: por nombre, como hoy
+      assert.deepEqual(a.existen.map((f) => [f.fila.nombre, f.idExistente, f.coincidencia, f.motivo]), [
+        ["Pan", 2, "nombre", "Ya existe con el mismo precio"],
+      ]);
+      assert.deepEqual(a.crear.map((f) => f.fila.nombre), ["Queso"]);
+      // Sin actualizar precios: existe y lo dice
+      const b = analizarTexto(texto, existentes);
+      assert.equal(b.existen.length, 2);
+      assert.equal(b.existen[0].motivo, "Ya existe en el CRM (mismo código de barras)");
+      assert.equal(b.actualizar.length, 0);
+    },
+  ],
+  [
+    "ya existe: con código de barras que no está en el CRM, el nombre igual lo reconoce (el nombre es único en la base)",
+    () => {
+      const existentes = [{ id: 1, nombre: "Leche", precio: 5, codigoBarras: null, codigo: null }];
+      const a = analizarTexto("Nombre;Precio;Código de barras\nleche;6;779111\n", existentes, { actualizarPrecios: true });
+      assert.deepEqual(a.actualizar.map((f) => [f.idExistente, f.coincidencia]), [[1, "nombre"]]);
+      assert.equal(a.crear.length, 0);
+      // Y un código de barras de OTRO producto manda sobre el nombre
+      const dos = [
+        { id: 1, nombre: "Leche", precio: 5, codigoBarras: "111", codigo: null },
+        { id: 2, nombre: "Leche descremada", precio: 5, codigoBarras: "222", codigo: null },
+      ];
+      const b = analizarTexto("Nombre;Precio;Código de barras\nLeche;9;222\n", dos, { actualizarPrecios: true });
+      assert.deepEqual(b.actualizar.map((f) => [f.idExistente, f.coincidencia]), [[2, "barras"]]);
+    },
+  ],
+  [
+    "actualizar precios por código interno cuando no hay código de barras",
+    () => {
+      const existentes = [
+        { id: 7, nombre: "Aceite 900cc", precio: 100, codigoBarras: null, codigo: "000123" },
+        { id: 8, nombre: "Aceite 1,5L", precio: 100, codigoBarras: null, codigo: "000124" },
+      ];
+      const a = analizarTexto(
+        "Cod.Artículo;Artículo;Precio\n000123;ACEITE GIRASOL 900;150\n000124;ACEITE GIRASOL 1.5;250\n000125;Otro;10\n",
+        existentes,
+        { actualizarPrecios: true },
+      );
+      assert.deepEqual(a.actualizar.map((f) => [f.idExistente, f.coincidencia, f.fila.precio]), [
+        [7, "codigo", 150],
+        [8, "codigo", 250],
+      ]);
+      assert.deepEqual(a.crear.map((f) => f.fila.nombre), ["Otro"]);
+    },
+  ],
+  [
+    "códigos repetidos en el CRM (la base no los obliga únicos): desempata el nombre; si ninguno coincide, no se adivina",
+    () => {
+      const existentes = [
+        { id: 1, nombre: "Gaseosa 500", precio: 5, codigoBarras: "555", codigo: null },
+        { id: 2, nombre: "Gaseosa 1L", precio: 5, codigoBarras: "555", codigo: null },
+      ];
+      const por = (nombre) =>
+        analizarTexto(`Nombre;Precio;Código de barras\n${nombre};9;555\n`, existentes, { actualizarPrecios: true });
+      assert.deepEqual(por("gaseosa 1l").actualizar.map((f) => f.idExistente), [2]);
+      assert.deepEqual(por("Gaseosa 500").actualizar.map((f) => f.idExistente), [1]);
+      // Ninguno se llama así: es un producto nuevo (no se pisa uno al azar)
+      assert.deepEqual(por("Gaseosa 2L").crear.map((f) => f.fila.nombre), ["Gaseosa 2L"]);
+    },
+  ],
+  [
+    "dos filas del archivo que apuntan al mismo producto del CRM: la segunda no pisa el precio de la primera",
+    () => {
+      const existentes = [{ id: 1, nombre: "Leche", precio: 5, codigoBarras: "111", codigo: null }];
+      const a = analizarTexto("Nombre;Precio;Código de barras\nLeche entera;7;111\nLeche larga vida;8;111\n", existentes, {
+        actualizarPrecios: true,
+      });
+      assert.deepEqual(a.actualizar.map((f) => [f.fila.numero, f.fila.precio]), [[2, 7]]);
+      assert.equal(a.repetidas.length, 1);
+      assert.match(a.repetidas[0].motivo, /mismo producto del CRM que la fila 2/);
+    },
+  ],
+  [
+    "los productos nuevos se guardan con sus códigos en columnas (descripción vacía); sin las columnas, en la descripción",
+    async () => {
+      const C = await import(
+        pathToFileURL(
+          join(raiz, "src", "components", "crm", "productos", "importacion", "cargarProductos.ts"),
+        ).href
+      ).catch(() => null);
+      // cargarProductos importa el cliente de Supabase (alias @/ y navegador): si no carga en Node, se prueba la
+      // misma regla con descripcionConCodigos, que es la que usa
+      const fila = filasDe("Código;Nombre;Código de barras;Precio\nA1;Leche;779;5\n").filas[0];
+      if (C) {
+        assert.deepEqual(C.aRegistro(fila, true), {
+          nombre: "Leche", precio: 5, activo: true, descripcion: null, codigo_barras: "779", codigo: "A1",
+        });
+        assert.deepEqual(C.aRegistro(fila, false), {
+          nombre: "Leche", precio: 5, activo: true, descripcion: "Cód. barras 779 · Cód. artículo A1",
+        });
+        assert.equal(C.PRODUCTOS_CON_CODIGOS, false);
+      }
+      assert.equal(L.descripcionConCodigos(fila), "Cód. barras 779 · Cód. artículo A1");
+    },
+  ],
 ];
 
 // El archivo real (si está): se recorre entero como lo haría el diálogo
@@ -571,6 +734,62 @@ if (existsSync(REAL)) {
         lectura.filas.some((f) => /[áéíóúñÁÉÍÓÚÑ]/.test(f.nombre)),
         "no se vio ninguna tilde/ñ en los nombres",
       );
+    },
+  ]);
+}
+
+// El archivo actual de «El Turquito» (con «Código», «Artículo», «Código de barras», «Precio», «Vigencia»)
+const ACTUAL =
+  "C:/Users/User1/Downloads/PasosFinalesCRM/productos-el-turquito-actuales.csv";
+if (existsSync(ACTUAL)) {
+  casos.push([
+    "CSV real «actuales»: códigos en su columna y cruce con un catálogo ya cargado (por barras, por código y por nombre)",
+    () => {
+      const lectura = L.interpretarArchivo(L.leerCsv(L.decodificar(readFileSync(ACTUAL))));
+      assert.equal(lectura.problema, null);
+      assert.deepEqual(lectura.columnas, { nombre: 1, precio: 3, codigo_barras: 2, codigo: 0, vigencia: 4 });
+      const filas = lectura.filas;
+      assert.equal(filas.length, 429);
+      assert.equal(filas.filter((f) => f.error).length, 0);
+      assert.equal(filas.filter((f) => f.codigo).length, 429);
+      assert.equal(filas.filter((f) => f.codigoBarras).length, 355);
+      // Ninguna fila lleva ya los códigos adentro de otro texto
+      assert.ok(filas.every((f) => !("descripcion" in f)));
+      assert.ok(filas.every((f) => (f.codigoBarras ?? "").length <= 40 && (f.codigo ?? "").length <= 40));
+
+      // Sin catálogo: todo se crea
+      assert.equal(L.analizar(filas, [], opciones()).crear.length, 429);
+
+      // Un catálogo cargado ANTES de esta versión: nombres distintos (alguien los retocó), códigos de barras
+      // (los de la migración) y sin código interno: los que tienen barras se reconocen por barras, y los que no
+      // tienen barras, por nombre
+      const catalogo = filas.map((f, i) => ({
+        id: i + 1,
+        nombre: f.codigoBarras ? `${f.nombre} (retocado)` : f.nombre,
+        precio: (f.precio ?? 0) + 1,
+        codigoBarras: f.codigoBarras,
+        codigo: null,
+      }));
+      const a = L.analizar(filas, catalogo, opciones({ actualizarPrecios: true }));
+      assert.equal(a.crear.length, 0, "no debería crear duplicados");
+      assert.equal(a.actualizar.length, 429);
+      assert.equal(a.actualizar.filter((f) => f.coincidencia === "barras").length, 355);
+      assert.equal(a.actualizar.filter((f) => f.coincidencia === "nombre").length, 74);
+      assert.ok(a.actualizar.every((f) => f.idExistente === filas.indexOf(f.fila) + 1));
+
+      // Un catálogo solo con código interno (sin barras, nombres retocados): por código
+      const soloCodigo = filas.map((f, i) => ({
+        id: i + 1, nombre: `${f.nombre} x`, precio: (f.precio ?? 0) + 1, codigoBarras: null, codigo: f.codigo,
+      }));
+      const b = L.analizar(filas, soloCodigo, opciones({ actualizarPrecios: true }));
+      assert.equal(b.crear.length, 0);
+      assert.equal(b.actualizar.filter((f) => f.coincidencia === "codigo").length, 429);
+
+      // Sin los campos de códigos en lo existente (base vieja): solo por nombre, como siempre
+      const vieja = filas.map((f, i) => ({ id: i + 1, nombre: f.nombre, precio: f.precio }));
+      const c = L.analizar(filas, vieja, opciones());
+      assert.equal(c.existen.length, 429);
+      assert.ok(c.existen.every((f) => f.coincidencia === "nombre"));
     },
   ]);
 }

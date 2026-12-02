@@ -54,7 +54,7 @@ export const FechaTareaInput = ({ tipo }: { tipo: TipoActividad }) => {
             type="button"
             size="sm"
             variant="secondary"
-            className="h-7 rounded-full px-3 text-xs"
+            className="h-10 rounded-full px-3 text-xs"
             onClick={() => irA(atajo.dias)}
           >
             {atajo.etiqueta}

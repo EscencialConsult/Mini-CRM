@@ -170,7 +170,8 @@ export const MovimientoDialog = ({
             <AlertDescription>{problema}</AlertDescription>
           </Alert>
         )}
-        {numero !== null && error && (
+        {/* También con lo que no se puede leer («1.000», «1.250,5»): si no, Guardar queda gris sin explicación */}
+        {cantidad.trim() !== "" && error && (
           <p className="text-sm text-destructive">{error}</p>
         )}
 
