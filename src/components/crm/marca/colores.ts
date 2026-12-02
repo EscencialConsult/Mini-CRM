@@ -165,3 +165,7 @@ export const rutaDeLogo = (cuentaId: number, tipo: string, unico: string) => {
     tipo === "image/png" ? "png" : tipo === "image/webp" ? "webp" : "jpg";
   return `${cuentaId}/${unico.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64) || "logo"}.${extension}`;
 };
+
+/** Un logo es «ancho» (trae el nombre escrito) si mide más de 1,6 veces su alto. */
+export const esLogoAncho = (ancho: number, alto: number) =>
+  alto > 0 && ancho / alto > 1.6;

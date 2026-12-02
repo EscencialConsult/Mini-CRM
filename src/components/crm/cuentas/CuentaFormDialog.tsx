@@ -1,5 +1,5 @@
 import { Ban, RefreshCw, RotateCcw } from "lucide-react";
-import { required, useNotify, useRecordContext } from "ra-core";
+import { required, useNotify, useRecordContext, useRefresh } from "ra-core";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { useNavigate, useSearchParams } from "react-router";
@@ -32,6 +32,14 @@ import { publicarAcceso, type CredencialesCuenta } from "./acceso";
 import { PlanesInput } from "./PlanesInput";
 import { PLANES } from "./planes";
 import { SeccionPrueba } from "./SeccionPrueba";
+import { EditorMarca } from "../marca/EditorMarca";
+import {
+  BORRADOR_VACIO,
+  colorInvalido,
+  guardarMarca,
+  hayCambiosDeMarca,
+  type BorradorMarca,
+} from "../marca/guardarMarca";
 import { SeccionMarca } from "./SeccionMarca";
 import { SeccionWhatsapp } from "./SeccionWhatsapp";
 import { buscarTelefono } from "./telefonos";
@@ -97,7 +105,32 @@ interface AltaEnCurso {
   solicitud: Solicitud | null;
   etiquetas: Parameters<typeof marcarAltaHecha>[1] | null;
   credenciales: CredencialesCuenta | null;
+  /** Logo y color elegidos en el alta: se guardan apenas la cuenta existe. */
+  marca: BorradorMarca;
 }
+
+/** Paso 5 del alta: el editor de marca, con el nombre que se va escribiendo arriba. */
+const MarcaDelAlta = ({ alta }: { alta: MutableRefObject<AltaEnCurso> }) => {
+  const nombre = useWatch({ name: "nombre" }) as string | undefined;
+  const [borrador, setBorrador] = useState<BorradorMarca>(alta.current.marca);
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        Opcional: con su logo y su color, la empresa ve el CRM como propio desde
+        el primer día. Se puede cambiar después desde su ficha.
+      </p>
+      <EditorMarca
+        valor={borrador}
+        onChange={(valor) => {
+          alta.current.marca = valor;
+          setBorrador(valor);
+        }}
+        nombre={nombre?.trim() || "Tu empresa"}
+        logoGuardado={null}
+      />
+    </div>
+  );
+};
 
 const nombreSolicitud = (solicitud: Solicitud) =>
   `${solicitud.empresa || `${solicitud.nombre} ${solicitud.apellido}`.trim()} · ${formatFecha(solicitud.creadoEn)}`;
@@ -381,6 +414,8 @@ export const CuentaFormDialog = ({
 }) => {
   const notify = useNotify();
   const navigate = useNavigate();
+  const refresh = useRefresh();
+  const dataProvider = useCrmDataProvider();
   // La contraseña inicial nace generada (estable mientras el diálogo está abierto)
   const [claveInicial] = useState(() => generarClave());
   const alta = useRef<AltaEnCurso>({
@@ -388,9 +423,10 @@ export const CuentaFormDialog = ({
     solicitud: null,
     etiquetas: null,
     credenciales: null,
+    marca: BORRADOR_VACIO,
   });
 
-  const alCrear = (cuenta: Cuenta) => {
+  const alCrear = async (cuenta: Cuenta) => {
     const { solicitud, etiquetas, credenciales, prueba } = alta.current;
     if (prueba && !cuenta.prueba_hasta) {
       notify(
@@ -407,7 +443,35 @@ export const CuentaFormDialog = ({
         origen: "alta",
       });
     }
+    // La marca se guarda ANTES de abrir la ficha: así la ficha ya la muestra (y nadie la pisa)
+    const { marca } = alta.current;
+    if (hayCambiosDeMarca(marca, null)) {
+      notify("Cuenta creada. Guardando su logo y sus colores…", {
+        type: "info",
+      });
+      try {
+        await guardarMarca(
+          (funcion, args) => dataProvider.rpc(funcion, args),
+          cuenta.id,
+          marca,
+          null,
+          { colorInvalidoSeIgnora: true },
+        );
+        if (colorInvalido(marca)) {
+          notify(
+            "La cuenta se creó con su logo, pero el color no era válido: elegilo desde «Logo y colores».",
+            { type: "warning" },
+          );
+        }
+      } catch (error) {
+        notify(
+          `La cuenta se creó, pero no se pudo guardar el logo y el color: ${mensajeDe(error)}. Cargalos desde «Logo y colores».`,
+          { type: "warning" },
+        );
+      }
+    }
     navigate(`/cuentas/${cuenta.id}`, { replace: true });
+    refresh();
     if (solicitud && etiquetas) {
       marcarAltaHecha(solicitud, etiquetas, cuenta.nombre)
         .catch((error: unknown) =>
@@ -508,6 +572,9 @@ export const CuentaFormDialog = ({
           </SeccionFormulario>
           <SeccionFormulario titulo="4 · Administrador titular y acceso">
             <CamposTitular />
+          </SeccionFormulario>
+          <SeccionFormulario titulo="5 · Logo y colores">
+            <MarcaDelAlta alta={alta} />
           </SeccionFormulario>
         </>
       ) : (

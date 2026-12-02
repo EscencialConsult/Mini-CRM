@@ -12,6 +12,15 @@ const M = await import(
 
 const casos = [
   [
+    "esLogoAncho: un logo con el nombre escrito (ancho) se distingue de uno cuadrado",
+    () => {
+      assert.equal(M.esLogoAncho(512, 512), false);
+      assert.equal(M.esLogoAncho(600, 400), false);
+      assert.equal(M.esLogoAncho(800, 200), true);
+      assert.equal(M.esLogoAncho(100, 0), false);
+    },
+  ],
+  [
     "normalizarHex acepta #abc, abc y mayúsculas; rechaza lo demás",
     () => {
       assert.equal(M.normalizarHex("#ABC"), "#aabbcc");

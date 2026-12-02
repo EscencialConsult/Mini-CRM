@@ -57,6 +57,7 @@ import { PerfilDialog } from "./PerfilDialog";
 import { RemindersBell } from "./RemindersBell";
 import { useRecordatorios } from "./useRecordatorios";
 import { Wordmark } from "./Wordmark";
+import { LogoConNombre } from "../marca/EditorMarca";
 import { urlDeLogo, useLogoDeCuenta } from "../marca/marca";
 
 interface ItemNavegacion {
@@ -312,13 +313,14 @@ export const AppSidebar = () => {
             to="/"
             className="flex min-w-0 items-center gap-3 text-sidebar-foreground no-underline group-data-[collapsible=icon]:hidden"
           >
-            {logoMarca}
             {urlLogoCuenta ? (
-              <span className="truncate font-titulo text-lg font-semibold">
-                {logoCuenta.nombre}
-              </span>
+              // Un logo ancho (con el nombre escrito) se muestra solo; uno cuadrado, con el nombre al lado
+              <LogoConNombre src={urlLogoCuenta} nombre={logoCuenta.nombre} />
             ) : (
-              <Wordmark className="truncate text-2xl" />
+              <>
+                {logoMarca}
+                <Wordmark className="truncate text-2xl" />
+              </>
             )}
           </Link>
           <SidebarTrigger

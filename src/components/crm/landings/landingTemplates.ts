@@ -4,6 +4,7 @@ import {
   type LandingField,
   type LandingFieldType,
 } from "./pagina/schema.ts";
+import { ajustarContraste, mezclar, normalizarHex } from "../marca/colores";
 import { newLandingItemId, newLandingSection } from "./landingSections";
 
 export const newFieldId = () => newLandingItemId("q");
@@ -41,6 +42,8 @@ export interface LandingBrand {
   company?: string;
   email?: string;
   logoUrl?: string;
+  /** The account's brand color (cuentas.marca_color); without it, each template keeps its own palette */
+  color?: string | null;
 }
 
 const privacyText = (company: string, email: string) =>
@@ -442,11 +445,42 @@ export const LANDING_TEMPLATES: {
   { id: "ventas", build: buildSales },
 ];
 
+/**
+ * The account's color in place of the template's palette. Every template's
+ * colors are only a sample (none is tied to its content), so the brand wins in
+ * all of them; font and corners stay, they are the template's character. The
+ * primary is darkened just enough to read on white (links, prices); the hero
+ * is the color itself fading to a darker shade, its text adapts on its own.
+ */
+const withBrandColor = (
+  content: LandingContent,
+  color: string | null | undefined,
+): LandingContent => {
+  const hex = normalizarHex(color);
+  if (!hex) return content;
+  return {
+    ...content,
+    design: {
+      ...content.design,
+      primaryColor: ajustarContraste(hex, "#ffffff", 4.5),
+      background: {
+        ...content.design.background,
+        type: "gradient",
+        color: hex,
+        color2: mezclar(hex, "#000000", 0.35),
+      },
+    },
+  };
+};
+
 export const buildLandingTemplate = (
   id: string | undefined,
   brand: LandingBrand = {},
 ) =>
-  (
-    LANDING_TEMPLATES.find((template) => template.id === id) ??
-    LANDING_TEMPLATES[0]
-  ).build(brand);
+  withBrandColor(
+    (
+      LANDING_TEMPLATES.find((template) => template.id === id) ??
+      LANDING_TEMPLATES[0]
+    ).build(brand),
+    brand.color,
+  );

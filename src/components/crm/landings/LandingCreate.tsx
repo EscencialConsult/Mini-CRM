@@ -22,6 +22,8 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
 import type { Landing } from "../domain/types";
+import { urlDeLogo } from "../marca/marca";
+import { useCrmIdentity } from "../providers/authProvider";
 import { isValidSlug, toSlug } from "./pagina/schema.ts";
 import { LandingThumbnail } from "./LandingThumbnail";
 import { buildLandingTemplate, LANDING_TEMPLATES } from "./landingTemplates";
@@ -41,14 +43,22 @@ export const LandingCreate = () => {
   const [slugBlurred, setSlugBlurred] = useState(false);
   const [company, setCompany] = useState("");
   const [email, setEmail] = useState("");
+  // A new landing starts with the account's brand: its color and its logo (both can be changed in the editor)
+  const cuenta = useCrmIdentity().identity?.cuenta;
+  const marcaColor = cuenta?.marca_color ?? null;
+  const marcaLogo = cuenta?.marca_logo ?? null;
+  const marca = useMemo(
+    () => ({ color: marcaColor, logoUrl: urlDeLogo(marcaLogo) ?? undefined }),
+    [marcaColor, marcaLogo],
+  );
 
   const thumbnails = useMemo(
     () =>
       LANDING_TEMPLATES.map(({ id }) => ({
         id,
-        content: buildLandingTemplate(id),
+        content: buildLandingTemplate(id, marca),
       })),
-    [],
+    [marca],
   );
 
   const { mutate, isPending } = useMutation({
@@ -57,7 +67,11 @@ export const LandingCreate = () => {
         data: {
           nombre: name.trim(),
           slug,
-          borrador: buildLandingTemplate(template, { company, email }),
+          borrador: buildLandingTemplate(template, {
+            ...marca,
+            company,
+            email,
+          }),
         },
       }),
     onSuccess: ({ data }) => redirect("edit", "landings", data.id),
