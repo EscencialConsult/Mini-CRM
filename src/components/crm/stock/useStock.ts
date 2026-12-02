@@ -20,6 +20,9 @@ export interface ProductoStock extends RaRecord<number> {
   valor: number | null;
   estado: EstadoStock;
   ultimo_movimiento: string | null;
+  /** Código interno (SKU) y de barras: se muestran para reconocer el producto en el depósito. */
+  codigo?: string | null;
+  codigo_barras?: string | null;
 }
 
 /** Un movimiento (vista `stock_movimientos_resumen`): cantidad con signo. */

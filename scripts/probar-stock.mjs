@@ -187,6 +187,18 @@ const casos = [
       assert.equal(L.textoUnidades(2.5), "2,5 unidades");
     },
   ],
+  [
+    "nivelDeStock: la barra mide hasta 3 veces el mínimo y sin mínimo no hay barra",
+    () => {
+      assert.equal(L.nivelDeStock(10, 0), null);
+      assert.equal(L.nivelDeStock(10, -1), null);
+      assert.deepEqual(L.nivelDeStock(0, 5), { relleno: 0, marca: 1 / 3 });
+      assert.deepEqual(L.nivelDeStock(-4, 5), { relleno: 0, marca: 1 / 3 });
+      assert.equal(L.nivelDeStock(5, 5).relleno, 1 / 3);
+      assert.equal(L.nivelDeStock(15, 5).relleno, 1);
+      assert.equal(L.nivelDeStock(500, 5).relleno, 1);
+    },
+  ],
 ];
 
 let fallos = 0;

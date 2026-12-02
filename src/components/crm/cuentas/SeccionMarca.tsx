@@ -83,9 +83,9 @@ export const SeccionMarca = () => {
     <div className="space-y-5">
       <p className="text-sm text-muted-foreground">
         Con su logo y su color, la empresa ve el CRM como propio: el logo va en
-        el menú y en la pestaña del navegador, y el color en los botones, los
-        enlaces y el ítem elegido. Sus landings nuevas arrancan con estos
-        colores.
+        el menú, en su perfil y en la pestaña del navegador; el color, en los
+        botones y los enlaces, y el fondo y el menú toman un tono que combina.
+        Sus landings nuevas arrancan con estos colores.
       </p>
       <EditorMarca
         valor={borrador}

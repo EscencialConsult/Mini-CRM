@@ -12,6 +12,61 @@ const M = await import(
 
 const casos = [
   [
+    "OKLCH: ida y vuelta conserva el color",
+    () => {
+      for (const hex of [
+        "#c62828",
+        "#1565c0",
+        "#2e7d32",
+        "#ffffff",
+        "#000000",
+      ]) {
+        const { l, c, h } = M.aOklch(hex);
+        assert.equal(M.deOklch(l, c, h), hex, hex);
+      }
+    },
+  ],
+  [
+    "con marca roja, el fondo y el menú se tiñen de rojo suave (no lavanda) y se leen",
+    () => {
+      const v = M.variablesDeMarca("#c62828");
+      const tonoMarca = M.aOklch("#c62828").h;
+      for (const modo of [v.claro, v.oscuro]) {
+        const fondo = M.aOklch(modo["--background"]);
+        const dif = Math.abs(((fondo.h - tonoMarca + 540) % 360) - 180);
+        assert.ok(dif < 15, `tono del fondo ${fondo.h} vs marca ${tonoMarca}`);
+        assert.ok(M.contraste(modo["--primary"], modo["--accent"]) >= 4.5);
+        assert.ok(
+          M.contraste(modo["--primary-foreground"], modo["--primary"]) >= 4.5,
+        );
+      }
+      assert.ok(M.contraste("#1a181d", v.claro["--background"]) >= 12);
+      assert.ok(M.contraste("#fefeff", v.oscuro["--background"]) >= 12);
+      assert.ok(
+        M.contraste(v.claro["--muted-foreground"], v.claro["--background"]) >=
+          4.5,
+      );
+      assert.ok(
+        M.contraste(v.oscuro["--muted-foreground"], v.oscuro["--background"]) >=
+          4.5,
+      );
+    },
+  ],
+  [
+    "una marca gris o negra deja los grises neutros (sin tinte)",
+    () => {
+      const v = M.variablesDeMarca("#37474f".replace("37474f", "444444"));
+      const [r, g, b] = v.claro["--background"]
+        .slice(1)
+        .match(/../g)
+        .map((x) => parseInt(x, 16));
+      assert.ok(
+        Math.max(r, g, b) - Math.min(r, g, b) <= 2,
+        v.claro["--background"],
+      );
+    },
+  ],
+  [
     "esLogoAncho: un logo con el nombre escrito (ancho) se distingue de uno cuadrado",
     () => {
       assert.equal(M.esLogoAncho(512, 512), false);
@@ -80,7 +135,8 @@ const casos = [
     "cssDeMarca arma :root y .dark (en ese orden, para que el oscuro gane)",
     () => {
       const css = M.cssDeMarca("#2e7d32");
-      assert.match(css, /^:root\{--primary:#[0-9a-f]{6};/);
+      assert.match(css, /^:root\{--[a-z-]+:#[0-9a-f]{6};/);
+      assert.match(css, /--primary:#[0-9a-f]{6};/);
       assert.ok(css.indexOf(".dark{") > css.indexOf(":root{"));
       assert.ok(!/[<>]/.test(css)); // nada que pueda cerrar la etiqueta <style>
     },

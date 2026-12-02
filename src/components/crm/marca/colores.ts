@@ -97,7 +97,91 @@ export interface VariablesDeMarca {
 }
 
 /** Las variables del tema que cambian con el color de la cuenta (contraste 4.5:1 para texto). */
+// --- OKLCH: para teñir los grises del tema con el tono de la marca -------------
+
+const aLineal = (v: number) => {
+  const c = v / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+const aGamma = (v: number) =>
+  255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+
+/** Un color en OKLCH: luminosidad (0-1), croma y tono (grados). */
+export const aOklch = (hex: Hex): { l: number; c: number; h: number } => {
+  const [r, g, b] = aRgb(hex).map(aLineal);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  const h = (Math.atan2(B, A) * 180) / Math.PI;
+  return { l: L, c: Math.hypot(A, B), h: h < 0 ? h + 360 : h };
+};
+
+/** OKLCH → hex (lo que se sale de la pantalla se recorta). */
+export const deOklch = (l: number, c: number, h: number): Hex => {
+  const rad = (h * Math.PI) / 180;
+  const A = c * Math.cos(rad);
+  const B = c * Math.sin(rad);
+  const l_ = (l + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m_ = (l - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s_ = (l - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  return aHex([
+    aGamma(4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_),
+    aGamma(-1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_),
+    aGamma(-0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_),
+  ]);
+};
+
+/**
+ * Los grises del tema (fondo, menú, tarjetas, bordes…) con el tono de la marca, muy suave: así el
+ * CRM combina con el color de la empresa y no queda el lavanda de Dealflow. Una marca gris o
+ * negra deja los grises neutros.
+ */
+const neutrosDeMarca = (color: Hex) => {
+  const { c, h } = aOklch(color);
+  const n = (l: number, croma: number): Hex =>
+    deOklch(l, c < 0.03 ? 0 : croma, h);
+  return {
+    claro: {
+      "--background": n(0.972, 0.008),
+      "--secondary": n(0.95, 0.012),
+      "--muted": n(0.96, 0.01),
+      "--muted-foreground": n(0.49, 0.03),
+      "--accent": n(0.94, 0.014),
+      "--border": n(0.9, 0.014),
+      "--input": n(0.88, 0.016),
+      "--sidebar": n(0.965, 0.01),
+      "--sidebar-accent": n(0.93, 0.016),
+      "--sidebar-border": n(0.9, 0.014),
+      "--chart-3": n(0.72, 0.04),
+      "--chart-5": n(0.84, 0.03),
+      "--etiqueta-gris": n(0.5, 0.03),
+    },
+    oscuro: {
+      "--background": n(0.2, 0.01),
+      "--card": n(0.25, 0.012),
+      "--popover": n(0.25, 0.012),
+      "--secondary": n(0.3, 0.015),
+      "--muted": n(0.28, 0.012),
+      "--muted-foreground": n(0.74, 0.03),
+      "--accent": n(0.31, 0.014),
+      "--sidebar": n(0.15, 0.008),
+      "--sidebar-accent": n(0.24, 0.012),
+      "--chart-3": n(0.7, 0.04),
+      "--chart-5": n(0.82, 0.03),
+      "--etiqueta-gris": n(0.75, 0.03),
+    },
+  };
+};
+
+/**
+ * Las variables del tema que cambian con el color de la cuenta: el color principal (con contraste
+ * 4.5:1 para texto contra la superficie menos favorable de cada modo) y los grises teñidos.
+ */
 export const variablesDeMarca = (color: Hex): VariablesDeMarca => {
+  const neutros = neutrosDeMarca(color);
   const armar = (fondo: Hex) => {
     // 4.6 y no 4.5: el texto del botón es casi blanco (#fefeff), no blanco puro
     const principal = ajustarContraste(color, fondo, 4.6);
@@ -118,7 +202,12 @@ export const variablesDeMarca = (color: Hex): VariablesDeMarca => {
       "--chart-1": suave,
     };
   };
-  return { claro: armar(FONDO_CLARO), oscuro: armar(FONDO_OSCURO) };
+  return {
+    // En claro, la superficie menos favorable para leer el color es «accent» (la más oscura)
+    claro: { ...neutros.claro, ...armar(neutros.claro["--accent"]) },
+    // En oscuro, la más clara: «accent» también
+    oscuro: { ...neutros.oscuro, ...armar(neutros.oscuro["--accent"]) },
+  };
 };
 
 /** La hoja de estilos que pisa el tema: va después de index.css, así gana a igual especificidad. */

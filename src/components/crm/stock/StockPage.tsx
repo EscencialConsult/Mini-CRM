@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-import { formatFecha, formatMoneda, formatNumero } from "../domain/format";
+import { formatFecha, formatMoneda } from "../domain/format";
 import { useCrmDataProvider } from "../providers/dataProvider";
 import { Pill } from "../shared/badges";
 import {
@@ -25,7 +25,13 @@ import {
   HistorialDialog,
   MovimientoDialog,
 } from "./Dialogos";
-import { ESTADOS_STOCK, textoUnidades } from "./logica";
+import { ESTADOS_STOCK } from "./logica";
+import {
+  FranjaResumen,
+  NivelStock,
+  OrdenStock,
+  ProductoCelda,
+} from "./PartesListado";
 import { RecuentoDialog } from "./recuento/RecuentoDialog";
 import { useResumenGeneral, type ProductoStock } from "./useStock";
 
@@ -43,11 +49,18 @@ const PESTANAS: PestanaLista[] = [
   },
   {
     id: "reponer",
-    etiqueta: "Para reponer",
+    etiqueta: "Reponer",
     // Un producto inactivo (discontinuado) no avisa para siempre
     filtro: { "estado@in": "(bajo,sin_stock)", activo: true },
     orden: { field: "stock_actual", order: "ASC" },
     vacio: "No hay productos para reponer. Todo en orden.",
+  },
+  {
+    id: "sin_stock",
+    etiqueta: "Agotados",
+    filtro: { estado: "sin_stock" },
+    orden: { field: "nombre", order: "ASC" },
+    vacio: "No hay productos agotados.",
   },
   {
     id: "sin_control",
@@ -62,19 +75,23 @@ const PESTANAS: PestanaLista[] = [
 const AccionesFila = ({
   producto,
   abrir,
+  compacta = false,
 }: {
   producto: ProductoStock;
   abrir: (dialogo: Dialogo) => void;
+  /** En la tarjeta del celular, «Registrar» va solo con su ícono para dejarle lugar al nombre. */
+  compacta?: boolean;
 }) =>
   producto.controla_stock ? (
-    <span className="flex items-center justify-end gap-2">
+    <span className="flex shrink-0 items-center justify-end gap-1.5">
       <Button
-        className="min-h-10"
+        className={cn("min-h-10", compacta && "min-w-10 px-0")}
         aria-label={`Registrar un movimiento de ${producto.nombre}`}
+        title="Registrar entrada, salida o recuento"
         onClick={() => abrir({ tipo: "movimiento", producto })}
       >
         <PackagePlus />
-        Registrar
+        {!compacta && "Registrar"}
       </Button>
       <Button
         className="min-h-10"
@@ -96,12 +113,12 @@ const AccionesFila = ({
     </span>
   ) : (
     <Button
-      className="min-h-10"
+      className="min-h-10 shrink-0"
       variant="outline"
       aria-label={`Controlar el stock de ${producto.nombre}`}
       onClick={() => abrir({ tipo: "configurar", producto })}
     >
-      Controlar stock
+      {compacta ? "Controlar" : "Controlar stock"}
     </Button>
   );
 
@@ -112,15 +129,7 @@ const crearColumnas = (
     id: "nombre",
     encabezado: "Producto",
     orden: "nombre",
-    celda: (p) => (
-      <span className="block">
-        {p.nombre}
-        <span className="block text-xs font-normal text-muted-foreground">
-          {formatMoneda(p.precio)}
-          {!p.activo && " · inactivo"}
-        </span>
-      </span>
-    ),
+    celda: (p) => <ProductoCelda producto={p} />,
   },
   {
     id: "stock",
@@ -128,32 +137,7 @@ const crearColumnas = (
     orden: "stock_actual",
     alinear: "derecha",
     etiquetaTarjeta: "Stock",
-    celda: (p) =>
-      p.controla_stock ? (
-        <span
-          className={cn(
-            "font-medium tabular-nums",
-            p.estado === "sin_stock" && "text-destructive",
-            p.estado === "bajo" && "text-warning-foreground",
-          )}
-        >
-          {formatNumero(p.stock_actual ?? 0)}
-        </span>
-      ) : (
-        <span className="text-muted-foreground">—</span>
-      ),
-  },
-  {
-    id: "minimo",
-    encabezado: "Avisar con",
-    alinear: "derecha",
-    etiquetaTarjeta: "Avisar con",
-    celda: (p) =>
-      p.controla_stock && p.stock_minimo > 0 ? (
-        textoUnidades(p.stock_minimo)
-      ) : (
-        <span className="text-muted-foreground">—</span>
-      ),
+    celda: (p) => <NivelStock producto={p} />,
   },
   {
     id: "estado",
@@ -172,7 +156,9 @@ const crearColumnas = (
     etiquetaTarjeta: "Valor",
     celda: (p) =>
       p.controla_stock ? (
-        formatMoneda(Math.max(0, p.valor ?? 0))
+        <span className="tabular-nums">
+          {formatMoneda(Math.max(0, p.valor ?? 0))}
+        </span>
       ) : (
         <span className="text-muted-foreground">—</span>
       ),
@@ -181,12 +167,12 @@ const crearColumnas = (
     id: "ultimo",
     encabezado: "Último movimiento",
     orden: "ultimo_movimiento",
-    etiquetaTarjeta: "Último movimiento",
+    // Sin etiqueta de tarjeta: en el celular la fila queda compacta (está en el historial)
     celda: (p) =>
       p.ultimo_movimiento ? (
         formatFecha(p.ultimo_movimiento)
       ) : (
-        <span className="text-muted-foreground">—</span>
+        <span className="text-muted-foreground">Nunca</span>
       ),
   },
   {
@@ -268,7 +254,8 @@ const BuscarCodigo = ({ abrir }: { abrir: (dialogo: Dialogo) => void }) => {
       />
       <Input
         value={codigo}
-        placeholder="Escaneá o escribí un código de barras y apretá Enter"
+        placeholder="Escaneá o escribí un código de barras"
+        enterKeyHint="search"
         aria-label="Buscar un producto por su código de barras"
         onChange={(e) => setCodigo(e.target.value)}
         readOnly={buscando}
@@ -312,28 +299,14 @@ const Encabezado = () => {
   }
   if (r.controlados === 0) return null;
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-      <span>
-        <span className="font-medium tabular-nums">
-          {formatNumero(r.controlados)}
-        </span>{" "}
-        {r.controlados === 1
-          ? "producto con stock controlado"
-          : "productos con stock controlado"}
-      </span>
-      {r.sinStock > 0 && (
-        <Pill tono="peligro">{formatNumero(r.sinStock)} sin stock</Pill>
-      )}
-      {r.bajos > 0 && (
-        <Pill tono="aviso">{formatNumero(r.bajos)} con stock bajo</Pill>
-      )}
-      {r.sinStock === 0 && r.bajos === 0 && (
-        <Pill tono="exito">Nada para reponer</Pill>
-      )}
-      <span className="text-muted-foreground">
-        Valor en stock: {formatMoneda(r.valor)}
-      </span>
-    </div>
+    <FranjaResumen
+      total={r.total}
+      controlados={r.controlados}
+      sinStock={r.sinStock}
+      bajos={r.bajos}
+      sinControl={r.sinControl}
+      valor={r.valor}
+    />
   );
 };
 
@@ -367,11 +340,12 @@ export const StockPage = () => {
             Corregir con un archivo
           </Button>
         }
-        buscar="Buscar producto"
+        buscar="Buscar por nombre o código"
+        filtros={<OrdenStock />}
         columnas={columnas}
-        tituloFila={(p) => p.nombre}
+        tituloFila={(p) => <ProductoCelda producto={p} />}
         accionesTarjeta={(p) => (
-          <AccionesFila producto={p} abrir={setDialogo} />
+          <AccionesFila producto={p} abrir={setDialogo} compacta />
         )}
         vacio="Todavía no hay productos. Cargalos en «Productos» y volvé acá."
       />

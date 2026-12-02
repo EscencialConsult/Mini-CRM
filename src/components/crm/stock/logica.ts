@@ -185,3 +185,17 @@ export const avisoDeStock = (
   }
   return { tono: "info", texto: `Hay ${textoUnidades(stock)} en stock.` };
 };
+
+/**
+ * Qué tan lleno está un producto respecto de su mínimo, para la barra de nivel del listado. La barra mide hasta
+ * 3 veces el mínimo (la marca del mínimo queda en un tercio): llena = holgado, por debajo de la marca = reponer.
+ * Sin mínimo no hay con qué comparar: null (no se dibuja barra).
+ */
+export const nivelDeStock = (
+  stock: number,
+  minimo: number,
+): { relleno: number; marca: number } | null => {
+  if (!(minimo > 0) || !Number.isFinite(stock)) return null;
+  const relleno = Math.min(1, Math.max(0, stock / (minimo * 3)));
+  return { relleno, marca: 1 / 3 };
+};

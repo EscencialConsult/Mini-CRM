@@ -180,6 +180,12 @@ export const getAuthProvider = (): AuthProvider => {
         modulos: perfil.modulos,
         plataforma: perfil.plataforma === true,
         cuenta: perfil.cuenta,
+        // El logo de la empresa también es la foto del perfil (menú de abajo)
+        avatar: perfil.cuenta?.marca_logo
+          ? getSupabaseClient()
+              .storage.from("marcas")
+              .getPublicUrl(perfil.cuenta.marca_logo).data.publicUrl
+          : undefined,
         debeCambiarClave: perfil.debe_cambiar_clave === true,
       };
     },
