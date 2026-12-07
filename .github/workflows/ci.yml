@@ -42,6 +42,10 @@ jobs:
       - name: Prueba gratis
         run: npm run test:prueba
 
+      # Última compra de los clientes: textos, corte de fechas y filtro de la lista
+      - name: Última compra
+        run: npm run test:compra
+
       # Solo frena una vulnerabilidad crítica en lo que llega a producción. Las altas
       # que hay hoy (query-string, por ra-core) son de denegación de servicio en el navegador.
       - name: Vulnerabilidades en dependencias de producción

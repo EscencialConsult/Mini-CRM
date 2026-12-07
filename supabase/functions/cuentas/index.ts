@@ -33,6 +33,7 @@ type Modulo =
   | "productos"
   | "stock"
   | "ventas"
+  | "objetivos"
   | "landings"
   | "etiquetas"
   | "auditoria"
@@ -83,6 +84,7 @@ const MODULOS: readonly Modulo[] = [
   "productos",
   "stock",
   "ventas",
+  "objetivos",
   "landings",
   "etiquetas",
   "auditoria",
@@ -479,9 +481,9 @@ const listarCuentas = async () => {
 
 const crearCuenta = async (actor: Plataforma, body: Record<string, unknown>) => {
   const nombre = leerNombre(body.nombre);
-  // Sin indicar módulos, la cuenta nueva lleva todo menos los extras del plan: el asistente, las difusiones
-  // y el stock (la plataforma los activa cuenta por cuenta, al crearla o editándola)
-  const EXTRAS_DEL_PLAN: readonly Modulo[] = ["asistente", "asistente_altas", "difusiones", "stock"];
+  // Sin indicar módulos, la cuenta nueva lleva todo menos los extras del plan: el asistente, las difusiones,
+  // el stock y los objetivos (la plataforma los activa cuenta por cuenta, al crearla o editándola)
+  const EXTRAS_DEL_PLAN: readonly Modulo[] = ["asistente", "asistente_altas", "difusiones", "stock", "objetivos"];
   const modulos =
     body.modulos === undefined
       ? MODULOS.filter((modulo) => !EXTRAS_DEL_PLAN.includes(modulo))

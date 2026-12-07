@@ -70,6 +70,7 @@ export const COMPLEMENTOS: readonly Modulo[] = [
   "asistente_altas",
   "stock",
   "difusiones",
+  "objetivos",
 ];
 
 /** Los complementos que se conservan al cambiar de plan: solo los que el plan nuevo permite (requisitos). */

@@ -598,7 +598,8 @@ declare
     'panel_indicadores', 'panel_ventas_por_mes', 'panel_embudo', 'recordatorios_conteo',
     'reprogramar_actividades', 'cambiar_responsables_actividades', 'landing_estadisticas', 'landings_indicadores',
     'ventas_reporte', 'armar_lineas', 'normalizar_busqueda', 'clientes_marcar_acepta_whatsapp', 'stock_configurar', 'stock_registrar', 'stock_cargar', 'stock_resumen_general',
-    'stock_recontar', 'whatsapp_mensajes_leer', 'whatsapp_mensajes_guardar', 'cuenta_marca_guardar'
+    'stock_recontar', 'whatsapp_mensajes_leer', 'whatsapp_mensajes_guardar', 'cuenta_marca_guardar',
+    'objetivos_avance'
   ];
 begin
   for f in
@@ -2988,6 +2989,401 @@ begin
   end if;
   if (select count(*) from public.clientes where email = 'doble@prueba.invalid') <> 1 then
     raise exception 'FALLO: el doble envío creó el cliente dos veces';
+  end if;
+end $$;
+
+-- ----------------------------------------------------------------------------
+-- Última compra de cada cliente (20261206100000): pedido no cancelado ni de prueba, o venta
+-- ganada, la más reciente. La mantienen triggers en `clientes_ultima_compra`. La ve quien puede
+-- ver Clientes aunque no tenga Pedidos ni Ventas, y nunca la de otra cuenta.
+-- ----------------------------------------------------------------------------
+reset role;
+do $$
+declare
+  x bigint := current_setting('t.x')::bigint;
+  p_x bigint := current_setting('t.p_x')::bigint;
+  hoy date := (now() at time zone 'America/Argentina/Buenos_Aires')::date;
+  u_sin uuid := gen_random_uuid(); u_ped uuid := gen_random_uuid();
+  c_nunca bigint; c_cancel bigint; c_vieja bigint; c_mixta bigint; c_prueba bigint; c_cambia bigint; c_borra bigint;
+  ped bigint; opp bigint; f date;
+  lineas jsonb := jsonb_build_array(jsonb_build_object('producto_id', p_x, 'cantidad', 1));
+begin
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (x, 'persona', 'Nunca', 'Compro') returning id into c_nunca;
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (x, 'persona', 'Solo', 'Cancelado') returning id into c_cancel;
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (x, 'persona', 'Venta', 'Vieja') returning id into c_vieja;
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (x, 'persona', 'Venta', 'Mixta') returning id into c_mixta;
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (x, 'persona', 'Solo', 'Prueba') returning id into c_prueba;
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (x, 'persona', 'Cambia', 'Estado') returning id into c_cambia;
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (x, 'persona', 'Se', 'Borra') returning id into c_borra;
+
+  -- Solo un pedido cancelado: no cuenta como compra
+  insert into public.pedidos (cliente_id, origen, tipo_entrega, productos)
+    values (c_cancel, 'manual', 'retiro', lineas) returning id into ped;
+  perform public.pedido_cambiar_estado(ped, 'cancelado', 'prueba');
+  if exists (select 1 from public.clientes_ultima_compra where cliente_id = c_cancel) then
+    raise exception 'FALLO: un pedido cancelado no cuenta como compra';
+  end if;
+
+  -- Solo un pedido de prueba (asistente de conexión): no cuenta como compra
+  insert into public.pedidos (cliente_id, origen, tipo_entrega, productos, prueba)
+    values (c_prueba, 'manual', 'retiro', lineas, true);
+  if exists (select 1 from public.clientes_ultima_compra where cliente_id = c_prueba) then
+    raise exception 'FALLO: un pedido de prueba no cuenta como compra';
+  end if;
+
+  -- Una venta ganada hace 45 días
+  insert into public.oportunidades (cliente_id, productos, resultado, fecha_cierre)
+    values (c_vieja, lineas, 'ganada', hoy - 45);
+
+  -- Una venta ganada hace 100 días y un pedido de hace 20: gana el más reciente
+  insert into public.oportunidades (cliente_id, productos, resultado, fecha_cierre)
+    values (c_mixta, lineas, 'ganada', hoy - 100);
+  insert into public.pedidos (cliente_id, origen, tipo_entrega, productos)
+    values (c_mixta, 'manual', 'retiro', lineas) returning id into ped;
+  -- El trigger de auditoría no deja cambiar creado_en: se lo apaga solo para fechar el pedido
+  alter table public.pedidos disable trigger user;
+  update public.pedidos set creado_en = now() - interval '20 days' where id = ped;
+  alter table public.pedidos enable trigger user;
+  -- (apagar los triggers también apagó el de última compra: se recalcula como lo haría un cambio de estado)
+  perform privado.recalcular_ultima_compra(c_mixta);
+
+  -- Un pedido nuevo cuenta; si se cancela, el cliente vuelve a «nunca compró»
+  insert into public.pedidos (cliente_id, origen, tipo_entrega, productos)
+    values (c_cambia, 'manual', 'retiro', lineas) returning id into ped;
+  select ultima_compra into f from public.clientes_ultima_compra where cliente_id = c_cambia;
+  if f is distinct from hoy then raise exception 'FALLO: el pedido nuevo debería dejar la fecha de hoy, hay %', f; end if;
+  perform public.pedido_cambiar_estado(ped, 'cancelado', 'prueba');
+  if exists (select 1 from public.clientes_ultima_compra where cliente_id = c_cambia) then
+    raise exception 'FALLO: al cancelar el único pedido, el cliente debería volver a «nunca compró»';
+  end if;
+
+  -- Borrar al cliente (con su pedido) no deja filas sueltas ni falla
+  insert into public.pedidos (cliente_id, origen, tipo_entrega, productos)
+    values (c_borra, 'manual', 'retiro', lineas);
+  delete from public.pedidos where cliente_id = c_borra;
+  if exists (select 1 from public.clientes_ultima_compra where cliente_id = c_borra) then
+    raise exception 'FALLO: al borrar su único pedido, el cliente debería volver a «nunca compró»';
+  end if;
+  insert into public.pedidos (cliente_id, origen, tipo_entrega, productos)
+    values (c_borra, 'manual', 'retiro', lineas);
+  delete from public.clientes where id = c_borra;
+  if exists (select 1 from public.clientes_ultima_compra where cliente_id = c_borra) then
+    raise exception 'FALLO: quedó la fila de última compra de un cliente borrado';
+  end if;
+
+  -- Usuarios de la cuenta X: sin módulos de clientes, y con solo Pedidos
+  insert into auth.users (id, aud, role, email) values
+    (u_sin, 'authenticated', 'authenticated', 'sin-modulos-x@prueba.invalid'),
+    (u_ped, 'authenticated', 'authenticated', 'solo-pedidos-x@prueba.invalid');
+  insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma) values
+    (u_sin, 'Sin', 'Modulos', 'sin-modulos-x@prueba.invalid', 'vendedor', x, '{panel}', false),
+    (u_ped, 'Solo', 'Pedidos', 'solo-pedidos-x@prueba.invalid', 'vendedor', x, '{pedidos}', false);
+
+  perform set_config('t.uc_sin', u_sin::text, true);       perform set_config('t.uc_ped', u_ped::text, true);
+  perform set_config('t.uc_nunca', c_nunca::text, true);   perform set_config('t.uc_cancel', c_cancel::text, true);
+  perform set_config('t.uc_vieja', c_vieja::text, true);   perform set_config('t.uc_mixta', c_mixta::text, true);
+  perform set_config('t.uc_prueba', c_prueba::text, true); perform set_config('t.uc_cambia', c_cambia::text, true);
+end $$;
+
+-- vendX tiene Clientes pero no Pedidos ni Ventas: igual ve cuándo compró cada uno
+select set_config('request.jwt.claim.sub', current_setting('t.vx'), true);
+set local role authenticated;
+do $$
+declare
+  hoy date := (now() at time zone 'America/Argentina/Buenos_Aires')::date;
+  f date;
+begin
+  if (select count(*) from public.pedidos) <> 0 then
+    raise exception 'FALLO: vendX no debería ver pedidos (no tiene el módulo)';
+  end if;
+  select ultima_compra into f from public.clientes_resumen where id = current_setting('t.uc_nunca')::bigint;
+  if f is not null then raise exception 'FALLO: ultima_compra de quien nunca compró debería ser null y es %', f; end if;
+  select ultima_compra into f from public.clientes_resumen where id = current_setting('t.uc_cancel')::bigint;
+  if f is not null then raise exception 'FALLO: un pedido cancelado no cuenta como compra (%)', f; end if;
+  select ultima_compra into f from public.clientes_resumen where id = current_setting('t.uc_prueba')::bigint;
+  if f is not null then raise exception 'FALLO: un pedido de prueba no cuenta como compra (%)', f; end if;
+  select ultima_compra into f from public.clientes_resumen where id = current_setting('t.uc_cambia')::bigint;
+  if f is not null then raise exception 'FALLO: un pedido cancelado después no cuenta como compra (%)', f; end if;
+  select ultima_compra into f from public.clientes_resumen where id = current_setting('t.uc_vieja')::bigint;
+  if f is distinct from hoy - 45 then raise exception 'FALLO: ultima_compra de la venta ganada: esperaba %, hay %', hoy - 45, f; end if;
+  select ultima_compra into f from public.clientes_resumen where id = current_setting('t.uc_mixta')::bigint;
+  if f is distinct from hoy - 20 then raise exception 'FALLO: ultima_compra debe ser la más reciente (pedido): esperaba %, hay %', hoy - 20, f; end if;
+  select ultima_compra into f from public.clientes_resumen where id = current_setting('t.c_x')::bigint;
+  if f is distinct from hoy then raise exception 'FALLO: ultima_compra del pedido de hoy: esperaba %, hay %', hoy, f; end if;
+
+  -- Filtrar y ordenar desde la lista: sin comprar hace más de 30 días y nunca compró
+  if (select count(*) from public.clientes_resumen where ultima_compra < hoy - 30) <> 1 then
+    raise exception 'FALLO: «más de 30 días» debería traer solo a quien compró hace 45';
+  end if;
+  if (select count(*) from public.clientes_resumen where ultima_compra is null and nombre_completo like '%Compro%') <> 1 then
+    raise exception 'FALLO: «nunca compró» debería traer a un solo cliente de la prueba';
+  end if;
+  if (select id from public.clientes_resumen where ultima_compra is not null order by ultima_compra asc limit 1)
+     <> current_setting('t.uc_vieja')::bigint then
+    raise exception 'FALLO: el orden por ultima_compra no deja primero al más antiguo';
+  end if;
+  -- Escribir la tabla a mano no se puede
+  begin
+    insert into public.clientes_ultima_compra (cliente_id, cuenta_id, ultima_compra)
+      values (current_setting('t.uc_nunca')::bigint, current_setting('t.x')::bigint, hoy);
+    raise exception 'FALLO: un usuario escribió en clientes_ultima_compra';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- Con solo el módulo Pedidos también se ve la fecha real (no «Nunca»)
+select set_config('request.jwt.claim.sub', current_setting('t.uc_ped'), true);
+do $$
+declare
+  hoy date := (now() at time zone 'America/Argentina/Buenos_Aires')::date;
+  f date;
+begin
+  select ultima_compra into f from public.clientes_resumen where id = current_setting('t.uc_vieja')::bigint;
+  if f is distinct from hoy - 45 then
+    raise exception 'FALLO: con solo Pedidos debería ver la fecha real (esperaba %, hay %)', hoy - 45, f;
+  end if;
+end $$;
+
+-- adminY no ve las compras de X
+select set_config('request.jwt.claim.sub', current_setting('t.ay'), true);
+do $$
+begin
+  if (select count(*) from public.clientes_ultima_compra
+      where cliente_id in (current_setting('t.c_x')::bigint, current_setting('t.uc_vieja')::bigint,
+                           current_setting('t.uc_mixta')::bigint)) <> 0 then
+    raise exception 'FALLO: Y ve la última compra de clientes de X';
+  end if;
+  if (select count(*) from public.clientes_resumen
+      where id in (current_setting('t.c_x')::bigint, current_setting('t.uc_vieja')::bigint,
+                   current_setting('t.uc_mixta')::bigint)) <> 0 then
+    raise exception 'FALLO: Y ve clientes con compras de X por la vista';
+  end if;
+end $$;
+
+-- Sin ninguno de los módulos que dan acceso a Clientes, la tabla no entrega nada
+select set_config('request.jwt.claim.sub', current_setting('t.uc_sin'), true);
+do $$
+begin
+  if (select count(*) from public.clientes_ultima_compra) <> 0 then
+    raise exception 'FALLO: un usuario sin módulos de clientes ve fechas de compra';
+  end if;
+end $$;
+
+-- anon no la lee
+reset role;
+do $$
+begin
+  if has_table_privilege('anon', 'public.clientes_ultima_compra', 'select') then
+    raise exception 'FALLO: anon puede leer clientes_ultima_compra';
+  end if;
+  if has_table_privilege('authenticated', 'public.clientes_ultima_compra', 'insert')
+     or has_table_privilege('authenticated', 'public.clientes_ultima_compra', 'update')
+     or has_table_privilege('authenticated', 'public.clientes_ultima_compra', 'delete') then
+    raise exception 'FALLO: authenticated puede escribir clientes_ultima_compra';
+  end if;
+end $$;
+
+-- ----------------------------------------------------------------------------
+-- Objetivos (20261206110000): solo el administrador los carga, el vendedor ve solo los suyos (también por la
+-- RPC objetivos_avance) y nadie ve los de otra cuenta. Cuentas OA y OB propias de este bloque.
+-- ----------------------------------------------------------------------------
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint; b bigint; c_a bigint; c_a2 bigint; c_b bigint; p_a bigint; p_b bigint;
+  u_aa uuid := gen_random_uuid(); u_v1 uuid := gen_random_uuid(); u_v2 uuid := gen_random_uuid();
+  u_v3 uuid := gen_random_uuid(); u_ab uuid := gen_random_uuid();
+  hoy date := (now() at time zone 'America/Argentina/Buenos_Aires')::date;
+begin
+  insert into public.cuentas (nombre) values ('Objetivos A') returning id into a;
+  insert into public.cuentas (nombre) values ('Objetivos B') returning id into b;
+  perform public.cuenta_sembrar(a);
+  perform public.cuenta_sembrar(b);
+  update public.cuentas set modulos = modulos || array['objetivos']::text[] where id in (a, b);
+  insert into auth.users (id, aud, role, email) values
+    (u_aa, 'authenticated', 'authenticated', 'admin-obj-a@prueba.invalid'),
+    (u_v1, 'authenticated', 'authenticated', 'vend1-obj-a@prueba.invalid'),
+    (u_v2, 'authenticated', 'authenticated', 'vend2-obj-a@prueba.invalid'),
+    (u_v3, 'authenticated', 'authenticated', 'vend3-obj-a@prueba.invalid'),
+    (u_ab, 'authenticated', 'authenticated', 'admin-obj-b@prueba.invalid');
+  insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma) values
+    (u_aa, 'Admin', 'ObjA', 'admin-obj-a@prueba.invalid', 'administrador', a, '{}', false),
+    (u_v1, 'Vend1', 'ObjA', 'vend1-obj-a@prueba.invalid', 'vendedor', a, '{panel,objetivos}', false),
+    (u_v2, 'Vend2', 'ObjA', 'vend2-obj-a@prueba.invalid', 'vendedor', a, '{panel,objetivos}', false),
+    -- Sin el módulo
+    (u_v3, 'Vend3', 'ObjA', 'vend3-obj-a@prueba.invalid', 'vendedor', a, '{panel}', false),
+    (u_ab, 'Admin', 'ObjB', 'admin-obj-b@prueba.invalid', 'administrador', b, '{}', false);
+
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (a, 'persona', 'Cli', 'ObjA') returning id into c_a;
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (a, 'persona', 'Cli2', 'ObjA') returning id into c_a2;
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (b, 'persona', 'Cli', 'ObjB') returning id into c_b;
+
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Prod ObjA', 500) returning id into p_a;
+  insert into public.productos (cuenta_id, nombre, precio) values (b, 'Prod ObjB', 5000) returning id into p_b;
+  -- Una venta de hoy con dos responsables (cuenta completa para cada uno) y una de B con un vendedor de A en asignados (no cuenta en A)
+  insert into public.oportunidades (cliente_id, productos, importe_estimado, resultado, fecha_cierre, asignados)
+    values (c_a, jsonb_build_array(jsonb_build_object('producto_id', p_a, 'cantidad', 2)), 0, 'ganada', hoy, array[u_v1, u_v2]);
+  insert into public.oportunidades (cliente_id, productos, importe_estimado, resultado, fecha_cierre, asignados)
+    values (c_b, jsonb_build_array(jsonb_build_object('producto_id', p_b, 'cantidad', 1)), 0, 'ganada', hoy, array[u_v1]);
+  -- Contactos de v1: dos sobre el mismo cliente (uno solo cuenta), uno pendiente (no cuenta) y una nota sin autor
+  -- (como las de las landings: no cuenta)
+  insert into public.actividades (tipo, cliente_id, titulo, completada, creado_por) values
+    ('llamada', c_a, 'llamó', true, u_v1),
+    ('nota', c_a, 'anotó', true, u_v1),
+    ('reunion', c_a2, 'pendiente', false, u_v1),
+    ('nota', c_a2, 'automática', true, null);
+  -- Tareas: una completada de v1, una pendiente
+  insert into public.actividades (tipo, cliente_id, titulo, completada, asignados) values
+    ('tarea', c_a, 'hecha', true, array[u_v1]),
+    ('tarea', c_a, 'por hacer', false, array[u_v1]);
+  -- Vigencia: ventas de v2 el lunes 8, el jueves 11 y el viernes 12 de junio de 2026. Su objetivo semanal vale
+  -- del miércoles 10 al jueves 11: solo cuenta la del jueves
+  insert into public.oportunidades (cliente_id, productos, importe_estimado, resultado, fecha_cierre, asignados) values
+    (c_a, jsonb_build_array(jsonb_build_object('producto_id', p_a, 'cantidad', 1)), 0, 'ganada', date '2026-06-08', array[u_v2]),
+    (c_a, jsonb_build_array(jsonb_build_object('producto_id', p_a, 'cantidad', 1)), 0, 'ganada', date '2026-06-11', array[u_v2]),
+    (c_a, jsonb_build_array(jsonb_build_object('producto_id', p_a, 'cantidad', 1)), 0, 'ganada', date '2026-06-12', array[u_v2]);
+
+  perform set_config('t.oa_admin', u_aa::text, true);
+  perform set_config('t.oa_v1', u_v1::text, true);
+  perform set_config('t.oa_v2', u_v2::text, true);
+  perform set_config('t.oa_v3', u_v3::text, true);
+  perform set_config('t.ob_admin', u_ab::text, true);
+end $$;
+
+-- El administrador de A carga objetivos; uno para un usuario de B se rechaza
+select set_config('request.jwt.claim.sub', current_setting('t.oa_admin'), true);
+set local role authenticated;
+do $$
+declare v1 uuid := current_setting('t.oa_v1')::uuid; v2 uuid := current_setting('t.oa_v2')::uuid;
+begin
+  insert into public.objetivos (usuario_id, tipo, meta, periodo) values
+    (v1, 'ventas_monto', 500, 'diario'),
+    (v1, 'clientes_contactados', 2, 'diario'),
+    (v1, 'tareas_completadas', 1, 'semanal'),
+    (v1, 'ventas_cantidad', 3, 'mensual'),
+    (v2, 'ventas_cantidad', 2, 'diario');
+  insert into public.objetivos (usuario_id, tipo, meta, periodo, vigente_desde, vigente_hasta)
+    values (v2, 'ventas_cantidad', 1, 'semanal', date '2026-06-10', date '2026-06-11');
+  begin
+    insert into public.objetivos (usuario_id, tipo, meta, periodo)
+      values (current_setting('t.ob_admin')::uuid, 'ventas_cantidad', 1, 'diario');
+    raise exception 'FALLO: A cargó un objetivo para un usuario de B';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.objetivos (usuario_id, tipo, meta, periodo) values (v1, 'ventas_monto', 900, 'diario');
+    raise exception 'FALLO: se cargaron dos objetivos activos iguales';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.objetivos (usuario_id, tipo, meta, periodo) values (v2, 'tareas_completadas', 1.5, 'diario');
+    raise exception 'FALLO: una cantidad aceptó decimales';
+  exception when check_violation then null;
+  end;
+  if (select count(*) from public.objetivos_avance()) <> 5 then
+    raise exception 'FALLO: el administrador no ve los 5 objetivos de su cuenta';
+  end if;
+  if not exists (select 1 from public.objetivos_avance()
+                 where usuario_id = v1 and tipo = 'ventas_monto' and logrado = 1000 and cumplido and porcentaje = 200) then
+    raise exception 'FALLO: ventas_monto de v1 mal calculado (o contó la venta de otra cuenta)';
+  end if;
+  if not exists (select 1 from public.objetivos_avance()
+                 where usuario_id = v1 and tipo = 'clientes_contactados' and logrado = 1 and not cumplido) then
+    raise exception 'FALLO: clientes_contactados de v1 mal calculado';
+  end if;
+  if not exists (select 1 from public.objetivos_avance()
+                 where usuario_id = v1 and tipo = 'tareas_completadas' and logrado = 1 and cumplido) then
+    raise exception 'FALLO: tareas_completadas de v1 mal calculado';
+  end if;
+  if not exists (select 1 from public.objetivos_avance()
+                 where usuario_id = v2 and tipo = 'ventas_cantidad' and logrado = 1 and not cumplido) then
+    raise exception 'FALLO: la venta compartida no cuenta completa para v2';
+  end if;
+  -- El período se recorta a la vigencia (miércoles 10 a jueves 11, no lunes 8 a domingo 14)
+  if not exists (select 1 from public.objetivos_avance(date '2026-06-12')
+                 where usuario_id = v2 and periodo = 'semanal' and logrado = 1 and cumplido
+                   and desde = date '2026-06-10' and hasta = date '2026-06-11') then
+    raise exception 'FALLO: el avance no se recorta a la vigencia del objetivo: %',
+      (select jsonb_agg(to_jsonb(a)) from public.objetivos_avance(date '2026-06-12') a where a.usuario_id = v2);
+  end if;
+  -- Un día sin nada: logrado 0
+  if exists (select 1 from public.objetivos_avance(current_date - 400) where logrado <> 0) then
+    raise exception 'FALLO: hay avance en un período sin actividad';
+  end if;
+end $$;
+
+-- v1 ve solo lo suyo (tabla y RPC) y no puede cargar ni cambiar objetivos
+select set_config('request.jwt.claim.sub', current_setting('t.oa_v1'), true);
+do $$
+declare v1 uuid := current_setting('t.oa_v1')::uuid; n int;
+begin
+  if (select count(*) from public.objetivos) <> 4 or exists (select 1 from public.objetivos where usuario_id <> v1) then
+    raise exception 'FALLO: el vendedor ve objetivos de otro';
+  end if;
+  if (select count(*) from public.objetivos_avance()) <> 4
+     or exists (select 1 from public.objetivos_avance() where usuario_id <> v1) then
+    raise exception 'FALLO: la RPC le muestra al vendedor objetivos de otro';
+  end if;
+  begin
+    insert into public.objetivos (usuario_id, tipo, meta, periodo) values (v1, 'tareas_completadas', 1, 'diario');
+    raise exception 'FALLO: un vendedor cargó un objetivo';
+  exception when insufficient_privilege then null;
+  end;
+  update public.objetivos set meta = 1 where usuario_id = v1;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FALLO: un vendedor cambió su meta'; end if;
+  delete from public.objetivos where usuario_id = v1;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FALLO: un vendedor borró su objetivo'; end if;
+end $$;
+
+-- Sin el módulo: ni la tabla ni la RPC
+select set_config('request.jwt.claim.sub', current_setting('t.oa_v3'), true);
+do $$
+begin
+  if (select count(*) from public.objetivos) <> 0 then
+    raise exception 'FALLO: un vendedor sin el módulo ve objetivos';
+  end if;
+  begin
+    perform public.objetivos_avance();
+    raise exception 'FALLO: un vendedor sin el módulo llamó a objetivos_avance';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- B no ve nada de A, ni en la tabla ni por la RPC
+select set_config('request.jwt.claim.sub', current_setting('t.ob_admin'), true);
+do $$
+begin
+  if (select count(*) from public.objetivos) <> 0 or (select count(*) from public.objetivos_avance()) <> 0 then
+    raise exception 'FALLO: B ve objetivos de A';
+  end if;
+  update public.objetivos set meta = 1;
+  if exists (select 1 from public.objetivos) then raise exception 'FALLO: B tocó objetivos de A'; end if;
+end $$;
+reset role;
+
+-- Sin el módulo en la cuenta, ni su administrador llama a la RPC
+update public.cuentas set modulos = array_remove(modulos, 'objetivos')
+where id = (select cuenta_id from public.usuarios where id = current_setting('t.oa_admin')::uuid);
+select set_config('request.jwt.claim.sub', current_setting('t.oa_admin'), true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.objetivos_avance();
+    raise exception 'FALLO: una cuenta sin el módulo llamó a objetivos_avance';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+do $$
+begin
+  -- Las metas que cargó el administrador de A siguen intactas (500 + 2 + 1 + 3 + 2 + 1)
+  if (select sum(o.meta) from public.objetivos o join public.usuarios u on u.id = o.usuario_id
+      where u.cuenta_id = (select cuenta_id from public.usuarios where id = current_setting('t.oa_admin')::uuid)) <> 509 then
+    raise exception 'FALLO: alguien sin permiso cambió o borró una meta';
   end if;
 end $$;
 

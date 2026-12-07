@@ -188,7 +188,7 @@ export const RecordForm = ({
   >
     <LimpiarErrorAlCorregir />
     {/* Solo los campos scrollean; el pie queda abajo, fijo */}
-    <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto bg-background px-6 py-5">
+    <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto bg-background px-6 py-5">
       {children}
     </div>
     <Pie

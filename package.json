@@ -17,6 +17,7 @@
     "db:test": "node scripts/db-test.mjs",
     "test:perfil": "node --no-warnings scripts/probar-perfil.mjs",
     "test:prueba": "node --no-warnings scripts/probar-prueba.mjs",
+    "test:compra": "node --no-warnings scripts/probar-ultima-compra.mjs",
     "admin:crear": "node scripts/crear-admin.mjs"
   },
   "dependencies": {

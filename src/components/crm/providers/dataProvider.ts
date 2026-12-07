@@ -19,6 +19,7 @@ import {
   type UpdateParams,
 } from "ra-core";
 
+import { filtroSinComprar, hoyArgentina } from "../domain/ultimaCompra";
 import {
   estadoCuenta,
   motivoSinAplicar,
@@ -455,6 +456,16 @@ const aFiltroEntrega = (
   return { ...resto, "tipo_entrega@is": null };
 };
 
+/** `sin_comprar: "30"` → `ultima_compra@lt: <hoy − 30 días>`; `"nunca"` → `ultima_compra@is: null`. */
+const aFiltroCompra = (
+  resource: string,
+  filter: Record<string, unknown>,
+): Record<string, unknown> => {
+  if (resource !== "clientes" || !("sin_comprar" in filter)) return filter;
+  const { sin_comprar: valor, ...resto } = filter;
+  return { ...resto, ...filtroSinComprar(valor, hoyArgentina()) };
+};
+
 /**
  * Traduce el filtro `q` a `busqueda@ilike` (cada palabra debe aparecer) y el de
  * responsable a la lista de responsables, donde corresponde.
@@ -463,11 +474,14 @@ const aFiltroApi = (
   resource: string,
   filter: Record<string, unknown> | undefined,
 ): Record<string, unknown> => {
-  const { q, ...resto } = aFiltroEntrega(
+  const { q, ...resto } = aFiltroCompra(
     resource,
-    aFiltroProducto(
+    aFiltroEntrega(
       resource,
-      aFiltroListas(resource, aFiltroResponsables(resource, filter)),
+      aFiltroProducto(
+        resource,
+        aFiltroListas(resource, aFiltroResponsables(resource, filter)),
+      ),
     ),
   );
   const modo = RESOURCES[resource]?.busqueda;

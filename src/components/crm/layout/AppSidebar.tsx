@@ -45,6 +45,7 @@ import {
   IconoDifusiones,
   IconoLandings,
   IconoStock,
+  IconoObjetivos,
   IconoWhatsapp,
   IconoOportunidades,
   IconoPedidos,
@@ -153,6 +154,13 @@ export const AppSidebar = () => {
         etiqueta: "Ventas",
         Icono: IconoVentas,
         activo: estaEn("/ventas"),
+      },
+      {
+        modulo: "objetivos",
+        to: "/objetivos",
+        etiqueta: "Objetivos",
+        Icono: IconoObjetivos,
+        activo: estaEn("/objetivos"),
       },
       {
         modulo: "actividades",

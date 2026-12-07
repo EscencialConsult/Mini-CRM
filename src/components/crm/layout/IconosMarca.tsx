@@ -100,6 +100,14 @@ export const IconoStock = crear(
   </>,
 );
 
+export const IconoObjetivos = crear(
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <circle cx="12" cy="12" r="4.8" />
+    <circle cx="12" cy="12" r="1.2" />
+  </>,
+);
+
 export const IconoWhatsapp = crear(
   <>
     <path d="M4.5 19.5 5.8 15A8 8 0 1 1 9 18.2l-4.5 1.3Z" />

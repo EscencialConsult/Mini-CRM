@@ -30,3 +30,25 @@ export const celdaCsv = (valor: unknown): string => {
       : neutralizarFormula(String(valor ?? ""));
   return /[";\n\r]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
 };
+
+/**
+ * Un teléfono para escribir en una planilla: Excel lo muestra como texto, sin error de fórmula ni
+ * notación científica. Dos cosas lo rompen:
+ *  · un «+» (o «00») inicial: Excel lo lee como fórmula. Se saca y el código de país queda primero
+ *    («+54 9 11 5555-1201» → «54 9 11 5555-1201»);
+ *  · el número pelado («1155551201»): Excel lo guarda como número («1,16E+09») y pierde los ceros de
+ *    adelante. Se agrupa con un espacio y un guion («11 5555-1201»), que no son números ni fechas.
+ * Solo cambia eso: el resultado se sigue escribiendo con `celdaCsv`, que neutraliza cualquier texto que
+ * empiece con = - @ (un «teléfono» tipeado como «=1+1» sale con comilla, como siempre).
+ */
+export const telefonoCsv = (telefono: string | null | undefined): string => {
+  const texto = String(telefono ?? "")
+    .trim()
+    .replace(/^\+\s*/, "")
+    .replace(/^00(?=\d)/, "");
+  if (/^\d{8,}$/.test(texto)) {
+    const resto = texto.slice(0, -8);
+    return `${resto ? `${resto} ` : ""}${texto.slice(-8, -4)}-${texto.slice(-4)}`;
+  }
+  return texto;
+};

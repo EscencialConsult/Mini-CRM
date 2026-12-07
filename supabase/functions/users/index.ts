@@ -18,6 +18,7 @@ type Modulo =
   | "productos"
   | "stock"
   | "ventas"
+  | "objetivos"
   | "landings"
   | "etiquetas"
   | "auditoria"
@@ -70,6 +71,7 @@ const MODULOS: readonly Modulo[] = [
   "productos",
   "stock",
   "ventas",
+  "objetivos",
   "landings",
   "etiquetas",
   "auditoria",

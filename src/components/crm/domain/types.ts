@@ -154,6 +154,8 @@ export interface Cliente extends RaRecord<number>, Autoria {
   importe_abierto?: number;
   actividades_pendientes?: number;
   ultima_actividad?: string | null;
+  /** Día de su última compra (pedido no cancelado o venta ganada); null: nunca compró */
+  ultima_compra?: string | null;
 }
 
 export type ColorEtiqueta =

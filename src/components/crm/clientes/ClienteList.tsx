@@ -1,4 +1,4 @@
-import { Plus, Upload } from "lucide-react";
+import { MessageCircle, Plus, Upload } from "lucide-react";
 import { useGetList } from "ra-core";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -9,21 +9,33 @@ import { cn } from "@/lib/utils";
 import { ImportarClientesDialog } from "./importacion/ImportarClientesDialog";
 import { ESTADOS_CLIENTE, TIPOS_CLIENTE, nombreDe } from "../domain/options";
 import {
+  enlaceWhatsApp,
   etiquetaDocumento,
   formatDocumento,
   formatFecha,
   formatMoneda,
   hoyIso,
 } from "../domain/format";
+import {
+  DIAS_SIN_COMPRAR,
+  NUNCA_COMPRO,
+  hoyArgentina,
+  textoUltimaCompra,
+} from "../domain/ultimaCompra";
 import { useCanales } from "../canales/useCanales";
 import type { Cliente, Landing } from "../domain/types";
 import { EtiquetasCliente } from "../etiquetas/EtiquetaChip";
 import { useEtiquetas } from "../etiquetas/useEtiquetas";
-import { useCrmIdentity, useModulos } from "../providers/authProvider";
+import {
+  useCrmIdentity,
+  useEsAdministrador,
+  useModulos,
+} from "../providers/authProvider";
 import { EstadoClienteBadge } from "../shared/badges";
 import { CrmList, type ColumnaLista } from "../shared/CrmList";
 import { FilterSelect } from "../shared/ListControls";
 import { useUsuarios } from "../shared/useUsuarios";
+import { ExportarContactos } from "./ExportarContactos";
 
 const ProximoContacto = ({ cliente }: { cliente: Cliente }) => {
   if (!cliente.proximo_contacto)
@@ -37,6 +49,52 @@ const ProximoContacto = ({ cliente }: { cliente: Cliente }) => {
     </span>
   );
 };
+
+const UltimaCompra = ({ cliente }: { cliente: Cliente }) => {
+  if (!cliente.ultima_compra)
+    return <span className="text-muted-foreground">Nunca</span>;
+  return (
+    <span className="block">
+      {textoUltimaCompra(cliente.ultima_compra, hoyArgentina())}
+      <span className="block text-xs text-muted-foreground">
+        {formatFecha(cliente.ultima_compra)}
+      </span>
+    </span>
+  );
+};
+
+/** Abre el chat de WhatsApp del cliente (sin tocar la fila); nada se envía solo. */
+const BotonWhatsapp = ({ cliente }: { cliente: Cliente }) => {
+  const enlace = enlaceWhatsApp(cliente.telefono);
+  if (!enlace) return <span className="text-muted-foreground">—</span>;
+  return (
+    <Button
+      asChild
+      variant="outline"
+      size="sm"
+      className="min-h-10 min-w-10"
+      onClick={(evento) => evento.stopPropagation()}
+    >
+      <a
+        href={enlace}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Escribir por WhatsApp a ${cliente.nombre_completo}`}
+      >
+        <MessageCircle aria-hidden className="text-whatsapp" />
+        <span className="max-md:sr-only">Escribir</span>
+      </a>
+    </Button>
+  );
+};
+
+const OPCIONES_SIN_COMPRAR = [
+  { id: NUNCA_COMPRO, name: "Nunca compró" },
+  ...DIAS_SIN_COMPRAR.map((dias) => ({
+    id: String(dias),
+    name: `Sin comprar hace más de ${dias} días`,
+  })),
+];
 
 const columnas: ColumnaLista<Cliente>[] = [
   {
@@ -118,6 +176,18 @@ const columnas: ColumnaLista<Cliente>[] = [
       ),
   },
   {
+    id: "ultima_compra",
+    encabezado: "Última compra",
+    orden: "ultima_compra",
+    etiquetaTarjeta: "Última compra",
+    celda: (cliente) => <UltimaCompra cliente={cliente} />,
+  },
+  {
+    id: "contactar",
+    encabezado: "Escribir",
+    celda: (cliente) => <BotonWhatsapp cliente={cliente} />,
+  },
+  {
     id: "proximo_contacto",
     encabezado: "Próx. contacto",
     orden: "proximo_contacto",
@@ -167,6 +237,7 @@ export const ClienteList = () => {
   const [importando, setImportando] = useState(false);
   const { identity } = useCrmIdentity();
   const { tiene } = useModulos();
+  const esAdmin = useEsAdministrador();
   const { opcionesTodas } = useUsuarios();
   const opcionesLanding = useOpcionesLanding();
   const { etiquetas } = useEtiquetas();
@@ -205,6 +276,12 @@ export const ClienteList = () => {
             etiqueta="Vendedor"
             opciones={opcionesVendedor}
           />
+          <FilterSelect
+            source="sin_comprar"
+            etiqueta="Última compra"
+            opciones={OPCIONES_SIN_COMPRAR}
+            todas="Todas"
+          />
           {opcionesCanal.length > 0 && (
             <FilterSelect
               source="canal_id"
@@ -236,8 +313,14 @@ export const ClienteList = () => {
       }
       acciones={
         <>
+          {/* Los datos ya se ven en pantalla; llevarse la lista entera es del administrador */}
+          {esAdmin && <ExportarContactos />}
           {tiene("importacion") && (
-            <Button variant="outline" onClick={() => setImportando(true)}>
+            <Button
+              variant="outline"
+              className="min-h-10"
+              onClick={() => setImportando(true)}
+            >
               <Upload />
               Cargar desde archivo
             </Button>
@@ -258,6 +341,11 @@ export const ClienteList = () => {
         tiene("oportunidades")
           ? columnas
           : columnas.filter((columna) => columna.id !== "oportunidades")
+      }
+      accionesTarjeta={(cliente) =>
+        enlaceWhatsApp(cliente.telefono) ? (
+          <BotonWhatsapp cliente={cliente} />
+        ) : null
       }
       tituloFila={(cliente) => cliente.nombre_completo}
       hrefDe={(cliente) => `/clientes/${cliente.id}`}

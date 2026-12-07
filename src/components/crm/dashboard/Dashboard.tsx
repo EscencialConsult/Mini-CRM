@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/select";
 
 import { rutaInicial, tieneModulo, type Modulo } from "../domain/modulos";
+import { ObjetivosPanel } from "../objetivos/ObjetivosPanel";
 import { useCrmIdentity } from "../providers/authProvider";
 import { Embudo } from "./Embudo";
 import { Indicadores } from "./Indicadores";
@@ -83,6 +84,8 @@ const Dashboard = () => {
       </header>
 
       <Indicadores periodo={periodo} rango={rango} />
+
+      {tiene("objetivos") && <ObjetivosPanel />}
 
       {conOportunidades && (
         <div className="grid gap-4 lg:grid-cols-2">

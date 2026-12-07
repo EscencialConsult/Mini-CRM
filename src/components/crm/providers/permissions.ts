@@ -27,6 +27,7 @@ const MODULO_DE_RECURSO: Record<string, Modulo> = {
   difusiones: "difusiones",
   stock: "stock",
   stock_movimientos: "stock",
+  objetivos: "objetivos",
 };
 
 /**
@@ -57,6 +58,8 @@ const ACCIONES: Record<
     // Se mira; las altas y los ajustes pasan por funciones de la base
     stock: ["list"],
     stock_movimientos: ["list"],
+    // Carga, edita y borra las metas (la base solo se lo permite a él)
+    objetivos: TODAS,
   },
   vendedor: {
     // Borrado definitivo solo del administrador; el vendedor inactiva
@@ -79,6 +82,8 @@ const ACCIONES: Record<
     difusiones: ["list", "show"],
     stock: ["list"],
     stock_movimientos: ["list"],
+    // Solo mira su avance y sus metas
+    objetivos: ["list"],
   },
 };
 

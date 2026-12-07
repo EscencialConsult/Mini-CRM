@@ -16,6 +16,7 @@ export type Modulo =
   | "productos"
   | "stock"
   | "ventas"
+  | "objetivos"
   | "landings"
   | "etiquetas"
   | "auditoria"
@@ -87,6 +88,13 @@ export const MODULOS: readonly DefinicionModulo[] = [
     nombre: "Ventas",
     descripcion: "Ventas ganadas, reportes y ranking de vendedores.",
     ruta: "/ventas",
+  },
+  {
+    id: "objetivos",
+    nombre: "Objetivos",
+    descripcion:
+      "Metas por vendedor (ventas, monto, clientes contactados, tareas) y su avance. El administrador las carga; a cada vendedor se lo das para que vea el suyo.",
+    ruta: "/objetivos",
   },
   {
     id: "landings",
