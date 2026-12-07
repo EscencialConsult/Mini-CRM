@@ -120,9 +120,9 @@ export const DatePicker = ({
             variant="ghost"
             size="icon"
             disabled={isLocked}
-            className="absolute right-0.5 top-1/2 size-8 -translate-y-1/2"
+            className="absolute right-0.5 top-1/2 size-8 -translate-y-1/2 pulsado:-translate-y-1/2"
             aria-label={translate("crm.date_picker.open", {
-              _: "Open the calendar",
+              _: "Abrir el calendario",
             })}
           >
             <CalendarDays />

@@ -9,7 +9,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import { ActividadCompletar } from "../actividades/ActividadCompletar";
 import { ActividadFormDialog } from "../actividades/ActividadFormDialog";
@@ -26,6 +25,7 @@ import type {
 } from "../domain/types";
 import { OportunidadFormDialog } from "../oportunidades/OportunidadFormDialog";
 import { EtapaBadge, Pill, ResultadoBadge } from "../shared/badges";
+import { Cargando } from "../shared/Cargando";
 
 const POR_PAGINA = 50;
 
@@ -60,12 +60,7 @@ const Estado = <T,>({
   children: (datos: T[]) => ReactNode;
 }) => {
   if (seccion.isPending) {
-    return (
-      <div className="space-y-2" aria-busy="true" aria-label="Cargando">
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-12 w-full" />
-      </div>
-    );
+    return <Cargando compacto className="min-h-24" />;
   }
   if (seccion.error) {
     return (

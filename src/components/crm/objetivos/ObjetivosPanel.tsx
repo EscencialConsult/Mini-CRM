@@ -5,12 +5,15 @@ import {
   PERIODOS_OBJETIVO,
   nombreTipoObjetivo,
   type AvanceObjetivo,
+  type PeriodoObjetivo,
 } from "../domain/objetivos";
 import { hoyArgentina } from "../domain/ultimaCompra";
 import { useCrmIdentity, useEsAdministrador } from "../providers/authProvider";
 import { FilaAvance } from "./AvanceObjetivos";
-import { NOTA_VENTAS_COMPARTIDAS } from "./formatoObjetivos";
+import { NOTA_VENTAS_COMPARTIDAS, textoCumplidas } from "./formatoObjetivos";
+import { PillPuntaje } from "./Puntaje";
 import { useObjetivosAvance } from "./useObjetivosAvance";
+import { usePuntaje } from "./usePuntaje";
 
 const vistaDe = (periodo: string) =>
   PERIODOS_OBJETIVO.find((p) => p.id === periodo)?.vista.toLowerCase() ?? "";
@@ -34,6 +37,64 @@ const ResumenEquipo = ({ filas }: { filas: AvanceObjetivo[] }) => (
     })}
   </ul>
 );
+
+const PUNTAJES: readonly { periodo: PeriodoObjetivo; titulo: string }[] = [
+  { periodo: "diario", titulo: "Hoy" },
+  { periodo: "semanal", titulo: "Semana" },
+  { periodo: "mensual", titulo: "Mes" },
+];
+
+/** Un período de «Tu puntaje». */
+const MiPuntaje = ({
+  periodo,
+  titulo,
+  usuarioId,
+}: {
+  periodo: PeriodoObjetivo;
+  titulo: string;
+  usuarioId: string;
+}) => {
+  const { data } = usePuntaje(periodo, hoyArgentina());
+  const fila = data?.find((opcion) => opcion.usuario_id === usuarioId);
+  return (
+    <div className="px-3 first:pl-0 last:pr-0">
+      <dt className="font-subtitulo text-xs tracking-wide text-muted-foreground uppercase">
+        {titulo}
+      </dt>
+      <dd>
+        <span className="font-titulo block text-3xl leading-tight font-semibold tabular-nums">
+          {fila?.puntaje ?? "—"}
+        </span>
+        <PillPuntaje puntaje={fila?.puntaje ?? null} />
+        {fila && (
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            {textoCumplidas(fila.cumplidas, fila.metas)}
+          </span>
+        )}
+      </dd>
+    </div>
+  );
+};
+
+/** Puntaje propio de hoy, la semana y el mes. Sin la función en la base, no aparece. */
+const TuPuntaje = ({ usuarioId }: { usuarioId: string }) => {
+  // El mes junta las tres clases de meta: si ahí no está, no hay puntaje que mostrar
+  const { data } = usePuntaje("mensual", hoyArgentina());
+  if (!data?.some((fila) => fila.usuario_id === usuarioId)) return null;
+  return (
+    <div className="space-y-1.5 border-b pb-3">
+      <h3 className="text-sm font-medium">Tu puntaje</h3>
+      <dl className="grid grid-cols-3 divide-x sm:max-w-md">
+        {PUNTAJES.map((opcion) => (
+          <MiPuntaje key={opcion.periodo} {...opcion} usuarioId={usuarioId} />
+        ))}
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        Provisional mientras el período está en curso.
+      </p>
+    </div>
+  );
+};
 
 /**
  * Bloque del panel: el vendedor ve su avance de hoy, esta semana y este mes; el administrador, además,
@@ -68,6 +129,7 @@ export const ObjetivosPanel = () => {
           <ChevronRight aria-hidden className="size-4" />
         </Link>
       </div>
+      {mios.length > 0 && <TuPuntaje usuarioId={identity.id} />}
       {mios.length > 0 && (
         <ul className="divide-y">
           {mios.map((fila) => (

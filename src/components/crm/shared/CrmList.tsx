@@ -12,7 +12,6 @@ import { Link, useNavigate } from "react-router";
 import { ListPagination } from "@/components/admin/list-pagination";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
@@ -24,6 +23,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
+import { FiltrosPlegables } from "./FiltrosPlegables";
 import { ListSearch } from "./ListControls";
 import {
   BarraSeleccion,
@@ -31,6 +31,7 @@ import {
   CasillaSeleccionTodas,
   type SeleccionLista,
 } from "./SeleccionLista";
+import { Cargando } from "./Cargando";
 
 export interface ColumnaLista<T extends RaRecord> {
   id: string;
@@ -147,13 +148,7 @@ const ListaContenido = <T extends RaRecord>({
 
   // Mientras llega la respuesta de un filtro nuevo no se muestran los datos del anterior
   if (isPending || isPlaceholderData) {
-    return (
-      <div className="space-y-2" aria-busy="true" aria-label="Cargando">
-        {Array.from({ length: 6 }, (_, indice) => (
-          <Skeleton key={indice} className="h-12 w-full" />
-        ))}
-      </div>
-    );
+    return <Cargando />;
   }
 
   if (error) {
@@ -308,7 +303,10 @@ const ListaContenido = <T extends RaRecord>({
                         </span>
                       )}
                       {hrefDe ? (
-                        <Link to={hrefDe(registro)} className="hover:underline">
+                        <Link
+                          to={hrefDe(registro)}
+                          className="hover:underline pointer-coarse:-my-2 pointer-coarse:inline-block pointer-coarse:min-w-10 pointer-coarse:py-2"
+                        >
                           {tituloFila(registro)}
                         </Link>
                       ) : (
@@ -325,7 +323,7 @@ const ListaContenido = <T extends RaRecord>({
                           <dt className="text-xs text-muted-foreground">
                             {columna.etiquetaTarjeta}
                           </dt>
-                          <dd className="truncate text-sm">
+                          <dd className="text-sm wrap-break-word">
                             {columna.celda(registro) ?? "—"}
                           </dd>
                         </div>
@@ -365,7 +363,17 @@ export const BarraFiltros = ({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {buscar && <ListSearch key={reinicio} placeholder={buscar} />}
-      {filtros}
+      {filtros && (
+        <FiltrosPlegables
+          activos={
+            Object.keys(filterValues).filter(
+              (clave) => clave !== "q" && !ocultos.includes(clave),
+            ).length
+          }
+        >
+          {filtros}
+        </FiltrosPlegables>
+      )}
       {hayFiltros && (
         <Button
           type="button"

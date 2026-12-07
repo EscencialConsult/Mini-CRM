@@ -1,9 +1,9 @@
 import { CanAccess, Navigate, useGetOne, useTranslate } from "ra-core";
 import { useParams } from "react-router";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import type { Landing } from "../domain/types";
 import { LandingEditor } from "./LandingEditor";
+import { Cargando } from "../shared/Cargando";
 
 /** `/landings/:id`: the editor, once the landing has loaded. */
 export const LandingEditPage = () => {
@@ -29,7 +29,7 @@ export const LandingEditPage = () => {
       ) : landing ? (
         <LandingEditor key={landing.id} landing={landing} />
       ) : (
-        <Skeleton className="mt-4 h-[calc(100dvh-4rem)] w-full" />
+        <Cargando className="h-[calc(100dvh-4rem)]" />
       )}
     </CanAccess>
   );

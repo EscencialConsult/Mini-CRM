@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import { enlaceWhatsApp, formatMoneda, plural } from "../domain/format";
 import type { Landing, Producto } from "../domain/types";
@@ -31,6 +30,7 @@ import {
   normalizeLandingContent,
   phoneDigits,
 } from "./pagina/schema.ts";
+import { Cargando } from "../shared/Cargando";
 
 const CART = "resources.landings.editor.cart";
 const VARIABLES = ["pedido", "nombre", "lineas", "total"] as const;
@@ -135,14 +135,11 @@ const ProductosDelCarrito = ({
       )}
 
       {soloAlgunos && isPending && (
-        <div className="space-y-2" aria-busy="true">
-          <span className="sr-only" role="status">
-            {t("loading")}
-          </span>
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
+        <Cargando
+          compacto
+          etiqueta={t("loading").replace(/…$/, "")}
+          className="min-h-24"
+        />
       )}
       {soloAlgunos && !isPending && hayError && (
         <p role="alert" className="text-sm text-destructive">

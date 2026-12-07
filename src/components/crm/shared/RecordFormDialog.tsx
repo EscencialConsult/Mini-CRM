@@ -1,21 +1,16 @@
 import { CreateBase, EditBase, useRecordContext, type RaRecord } from "ra-core";
 import type { ReactNode } from "react";
 
-import { Skeleton } from "@/components/ui/skeleton";
-
 import { AutoriaInfo } from "./AutoriaInfo";
 import { RecordDialog } from "./RecordDialog";
 import { RecordForm } from "./RecordForm";
 import { useAvisoGuardado } from "./useAvisoGuardado";
 import { useRefrescarDatos } from "./useRefrescarDatos";
+import { Cargando } from "./Cargando";
 
 export const DialogoCargando = ({ onClose }: { onClose: () => void }) => (
   <RecordDialog title="Cargando…" onClose={onClose}>
-    <div className="space-y-3 p-6" aria-busy="true">
-      <Skeleton className="h-10 w-full" />
-      <Skeleton className="h-10 w-full" />
-      <Skeleton className="h-24 w-full" />
-    </div>
+    <Cargando />
   </RecordDialog>
 );
 

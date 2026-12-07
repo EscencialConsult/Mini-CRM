@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import "./index.css";
+import "./juego";
 import App from "./App.tsx";
 
 // Tras un deploy, un chunk viejo puede dejar de existir: una recarga trae el HTML nuevo.

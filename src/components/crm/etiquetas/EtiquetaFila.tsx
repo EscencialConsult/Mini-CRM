@@ -183,7 +183,7 @@ export const EtiquetaFila = ({ etiqueta }: { etiqueta: Etiqueta }) => {
           aria-label={`Nombre de la etiqueta «${etiqueta.nombre}»`}
           title="Tocá para renombrar"
           className={cn(
-            "field-sizing-content max-w-full min-w-16 cursor-text rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-shadow outline-none hover:ring-2 hover:ring-ring/30 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
+            "field-sizing-content max-w-full min-w-16 pointer-coarse:min-h-10 cursor-text rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-shadow outline-none hover:ring-2 hover:ring-ring/30 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
             CLASES_ETIQUETA[etiqueta.color],
           )}
         />

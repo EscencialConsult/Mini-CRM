@@ -21,7 +21,12 @@ export const EtiquetaChip = ({
 }) => (
   <Badge
     variant="outline"
-    className={cn("max-w-full", CLASES_ETIQUETA[color], className)}
+    className={cn(
+      "max-w-full",
+      CLASES_ETIQUETA[color],
+      !children && "etiqueta-ojal border-0 py-1 pr-2.5 pl-[22px]",
+      className,
+    )}
   >
     <span className="truncate">{nombre}</span>
     {children}

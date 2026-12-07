@@ -3,7 +3,6 @@ import { useInfiniteGetList, type Identifier, type SortPayload } from "ra-core";
 import { useEffect, useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import { formatMoneda, formatNumero } from "../../domain/format";
@@ -12,6 +11,7 @@ import type { Oportunidad } from "../../domain/types";
 import type { Cierre } from "./cierre";
 import { aplicarMovimientos, type MovimientoPendiente } from "./movimientos";
 import { TableroTarjeta } from "./TableroTarjeta";
+import { Cargando } from "../../shared/Cargando";
 
 const TAMANIO_PAGINA = 20;
 // Lo último que se movió o editó, arriba: una tarjeta recién soltada queda a la vista
@@ -113,10 +113,7 @@ export const TableroColumna = ({
             )}
           >
             {isPending ? (
-              <div aria-busy="true" aria-label="Cargando" className="space-y-2">
-                <Skeleton className="h-24 w-full" />
-                <Skeleton className="h-24 w-full" />
-              </div>
+              <Cargando compacto className="min-h-24" />
             ) : error ? (
               <div role="alert" className="space-y-2 p-2 text-sm">
                 <p className="text-destructive">

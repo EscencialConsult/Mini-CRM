@@ -10,8 +10,8 @@ import {
 } from "@/components/admin/form";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Skeleton } from "@/components/ui/skeleton";
 import { InputHelperText } from "@/components/admin/input-helper-text";
+import { Cargando } from "@/components/crm/shared/Cargando";
 
 /**
  * Single-select input rendered as a list of radio buttons, arranged vertically or horizontally.
@@ -118,7 +118,7 @@ export const RadioButtonGroupInput = (inProps: RadioButtonGroupInputProps) => {
   });
 
   if (isPending) {
-    return <Skeleton className="w-full h-9" />;
+    return <Cargando compacto />;
   }
 
   return (

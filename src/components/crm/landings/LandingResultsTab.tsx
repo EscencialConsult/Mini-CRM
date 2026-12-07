@@ -4,7 +4,6 @@ import { useDataProvider, useTranslate } from "ra-core";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import {
@@ -18,6 +17,7 @@ import type { Landing, LandingEstadisticas } from "../domain/types";
 import { useModulos } from "../providers/authProvider";
 import type { CrmDataProvider } from "../providers/dataProvider";
 import { landingLeadsPath } from "./landingUrls";
+import { Cargando } from "../shared/Cargando";
 
 const PERIODS = [7, 30, 90];
 
@@ -212,7 +212,7 @@ export const LandingResultsTab = ({ landing }: { landing: Landing }) => {
     return (
       <div className="mx-auto w-full max-w-5xl space-y-4">
         {header}
-        <Skeleton className="h-64 w-full" />
+        <Cargando className="h-64" />
       </div>
     );
   }

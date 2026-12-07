@@ -104,6 +104,9 @@ export const ListPagination = ({
     };
   };
 
+  // Sin total todavía (primera carga) no hay nada que contar: se veía la plantilla cruda
+  if (total == null && !hasNextPage) return null;
+
   return (
     <div
       className={`flex items-center justify-end space-x-2 gap-4 ${className}`}

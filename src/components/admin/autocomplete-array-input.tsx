@@ -167,7 +167,7 @@ export const AutocompleteArrayInput = (
                 <Badge key={getChoiceValue(choice)} variant="outline">
                   {getInputText(choice)}
                   <button
-                    className="ml-1 rounded-full outline-none ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                    className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-3 ml-1 rounded-full outline-none ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2"
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         handleUnselect(choice);
@@ -209,7 +209,7 @@ export const AutocompleteArrayInput = (
                 onBlur={() => setOpen(false)}
                 onFocus={() => setOpen(true)}
                 placeholder={placeholder}
-                className="ml-2 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+                className="ml-2 pointer-coarse:min-h-10 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
               />
             </div>
           </div>

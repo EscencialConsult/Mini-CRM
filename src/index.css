@@ -5,6 +5,9 @@
 @import "@fontsource-variable/jost";
 
 @custom-variant dark (&:is(.dark *));
+/* Estilo «videojuego»: lo que se toca tiene un canto debajo y al pulsar baja hasta el piso.
+   data-pulsado lo pone juego.ts para que se vea también en un clic rápido. */
+@custom-variant pulsado (&:is(:active, [data-pulsado]));
 
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
@@ -102,20 +105,20 @@
   --ring: #e17bd7;
   --rating: #e4c76a;
   --whatsapp: oklch(0.6 0.16 150);
-  --success: oklch(0.55 0.15 150);
+  --success: oklch(0.5 0.14 150);
   --warning: #e4c76a;
   --warning-foreground: oklch(0.4 0.08 92);
   --viz-1: oklch(0.62 0.19 331);
   /* Etiquetas de clientes: texto y punto; el fondo es el mismo color al 15% */
   --etiqueta-gris: oklch(0.5 0.03 278);
-  --etiqueta-rojo: oklch(0.55 0.2 25);
-  --etiqueta-naranja: oklch(0.58 0.17 50);
-  --etiqueta-ambar: oklch(0.56 0.12 85);
-  --etiqueta-verde: oklch(0.52 0.14 150);
-  --etiqueta-turquesa: oklch(0.52 0.1 195);
+  --etiqueta-rojo: oklch(0.51 0.2 25);
+  --etiqueta-naranja: oklch(0.5 0.15 50);
+  --etiqueta-ambar: oklch(0.49 0.11 80);
+  --etiqueta-verde: oklch(0.47 0.13 150);
+  --etiqueta-turquesa: oklch(0.48 0.09 195);
   --etiqueta-azul: oklch(0.52 0.16 255);
   --etiqueta-violeta: oklch(0.52 0.18 300);
-  --etiqueta-rosa: oklch(0.56 0.19 335);
+  --etiqueta-rosa: oklch(0.51 0.19 335);
   --viz-2: #d4b24a;
   --chart-1: #e17bd7;
   --chart-2: #e4c76a;
@@ -157,7 +160,7 @@
   --muted-foreground: #a4a8c0;
   --accent: oklch(0.31 0.012 304);
   --accent-foreground: #fefeff;
-  --destructive: oklch(0.68 0.17 28);
+  --destructive: oklch(0.7 0.17 28);
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
   --ring: #e17bd7;
@@ -340,4 +343,83 @@ h3,
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* «¡Hecho!» al completar (juego.ts) */
+.destello {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  color: var(--success);
+  font-family: var(--font-titulo);
+  font-size: 14px;
+  font-weight: 700;
+  text-shadow:
+    1px 1px 0 var(--card),
+    -1px -1px 0 var(--card);
+  animation: destello-subir 0.5s ease-out forwards;
+}
+@keyframes destello-subir {
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .destello {
+    display: none;
+  }
+}
+
+/* Etiqueta con punta y ojal: estados y etiquetas de cliente */
+@utility etiqueta-ojal {
+  position: relative;
+  border-radius: 3px 7px 7px 3px;
+  clip-path: polygon(11px 0, 100% 0, 100% 100%, 11px 100%, 0 50%);
+  box-shadow: inset 0 -2px 0 color-mix(in oklab, currentColor 35%, transparent);
+
+  &::before {
+    content: "";
+    position: absolute;
+    left: 9px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: var(--card);
+    box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.45);
+  }
+}
+
+@media print {
+  .etiqueta-ojal {
+    clip-path: none;
+    box-shadow: none;
+  }
+}
+
+/* Avisos con borde de acento */
+[data-sonner-toast] {
+  border-left: 6px solid var(--primary) !important;
+}
+
+/* La carga con marca aparece recién a los 150 ms, sin parpadeo */
+@utility aparece-tarde {
+  animation: aparecer 0.25s ease-out 0.15s both;
+}
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Mientras se arrastra una tarjeta del tablero no se ve el puntero encima */
+body:has([data-arrastrando]),
+body:has([data-arrastrando]) * {
+  cursor: none !important;
 }

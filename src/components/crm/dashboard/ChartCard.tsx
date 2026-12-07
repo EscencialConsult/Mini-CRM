@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Cargando } from "../shared/Cargando";
 
 interface ChartCardProps {
   titulo: string;
@@ -58,7 +58,7 @@ export const ChartCard = ({
       </CardHeader>
       <CardContent className="space-y-3">
         {isPending ? (
-          <Skeleton className="h-56 w-full" aria-label="Cargando" />
+          <Cargando className="h-56" />
         ) : error ? (
           <p role="alert" className="text-sm text-destructive">
             No se pudo cargar este gráfico.

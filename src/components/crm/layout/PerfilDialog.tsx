@@ -7,7 +7,6 @@ import { SaveButton } from "@/components/admin/form";
 import { TextInput } from "@/components/admin/text-input";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import { nombreDe, ROLES } from "../domain/options";
 import type { Usuario } from "../domain/types";
@@ -17,6 +16,7 @@ import { textoDeErrorDeLaBase } from "../providers/dataProvider";
 import { getSupabaseClient } from "../providers/supabase";
 import { RecordDialog } from "../shared/RecordDialog";
 import { SeccionDosPasos } from "./SeccionDosPasos";
+import { Cargando } from "../shared/Cargando";
 
 interface DatosPerfil {
   nombre: string;
@@ -213,10 +213,7 @@ export const PerfilDialog = ({ onClose }: { onClose: () => void }) => {
             </Button>
           </div>
         ) : (
-          <div className="space-y-3" aria-busy="true">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </div>
+          <Cargando compacto className="min-h-24" />
         )}
         <div className="flex justify-end">
           <Button type="button" variant="outline" onClick={onClose}>

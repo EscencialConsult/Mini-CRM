@@ -4,16 +4,14 @@ import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { BarraBloques } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { cn } from "@/lib/utils";
 
 import { formatPorcentaje } from "../domain/format";
 import {
   PERIODOS_OBJETIVO,
   agruparPorVendedor,
   faltante,
-  fraccionBarra,
   nombreTipoObjetivo,
   periodoDe,
   periodoRecortado,
@@ -29,32 +27,7 @@ import {
   valorObjetivo,
 } from "./formatoObjetivos";
 import { useObjetivosAvance } from "./useObjetivosAvance";
-
-/** Barra de avance: plana, verde al cumplir. */
-export const BarraAvance = ({
-  fila,
-  etiqueta,
-}: {
-  fila: AvanceObjetivo;
-  etiqueta: string;
-}) => (
-  <div
-    role="progressbar"
-    aria-label={etiqueta}
-    aria-valuemin={0}
-    aria-valuemax={100}
-    aria-valuenow={Math.round(fraccionBarra(fila.logrado, fila.meta) * 100)}
-    className="h-2 overflow-hidden rounded-full bg-muted"
-  >
-    <div
-      className={cn(
-        "h-full rounded-full",
-        fila.cumplido ? "bg-success" : "bg-primary",
-      )}
-      style={{ width: `${fraccionBarra(fila.logrado, fila.meta) * 100}%` }}
-    />
-  </div>
-);
+import { Cargando } from "../shared/Cargando";
 
 export const EstadoAvance = ({ cumplido }: { cumplido: boolean }) =>
   cumplido ? (
@@ -89,7 +62,11 @@ export const FilaAvance = ({
         <span className="text-sm font-medium">{nombre}</span>
       )}
       <div className="space-y-1">
-        <BarraAvance fila={fila} etiqueta={`${nombre} de ${fila.vendedor}`} />
+        <BarraBloques
+          logrado={fila.logrado}
+          total={fila.meta}
+          etiqueta={`${nombre} de ${fila.vendedor}`}
+        />
         <p className="text-xs text-muted-foreground tabular-nums">
           {valorObjetivo(fila.tipo, fila.logrado)} de{" "}
           {valorObjetivo(fila.tipo, fila.meta)}
@@ -184,10 +161,7 @@ export const AvanceObjetivos = ({ esAdmin }: { esAdmin: boolean }) => {
       </div>
 
       {isPending ? (
-        <div className="space-y-2">
-          <Skeleton className="h-16 rounded-lg" />
-          <Skeleton className="h-16 rounded-lg" />
-        </div>
+        <Cargando />
       ) : isError ? (
         <ErrorAvance onRetry={() => void refetch()} />
       ) : grupos.length === 0 ? (

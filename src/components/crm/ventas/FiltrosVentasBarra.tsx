@@ -1,3 +1,4 @@
+import { FiltrosPlegables } from "../shared/FiltrosPlegables";
 import { FilterX } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -95,38 +96,45 @@ export const FiltrosVentasBarra = ({
           ))}
         </SelectContent>
       </Select>
-      <SelectFiltro
-        etiqueta="Vendedor"
-        valor={filtros.vendedor}
-        opciones={opcionesTodas.map((opcion) =>
-          opcion.id === identity?.id
-            ? { ...opcion, name: `${opcion.name} (yo)` }
-            : opcion,
-        )}
-        onCambiar={(vendedor) => onCambiar({ ...filtros, vendedor })}
-      />
-      <SelectFiltro
-        etiqueta="Canal"
-        valor={filtros.canal ? String(filtros.canal) : undefined}
-        opciones={opcionesCanal}
-        onCambiar={(canal) =>
-          onCambiar({ ...filtros, canal: canal ? Number(canal) : undefined })
+      <FiltrosPlegables
+        activos={
+          [filtros.vendedor, filtros.canal, filtros.producto].filter(Boolean)
+            .length
         }
-      />
-      <SelectFiltro
-        etiqueta="Producto"
-        valor={filtros.producto ? String(filtros.producto) : undefined}
-        opciones={productos.map((producto) => ({
-          id: String(producto.id),
-          name: producto.nombre,
-        }))}
-        onCambiar={(producto) =>
-          onCambiar({
-            ...filtros,
-            producto: producto ? Number(producto) : undefined,
-          })
-        }
-      />
+      >
+        <SelectFiltro
+          etiqueta="Vendedor"
+          valor={filtros.vendedor}
+          opciones={opcionesTodas.map((opcion) =>
+            opcion.id === identity?.id
+              ? { ...opcion, name: `${opcion.name} (yo)` }
+              : opcion,
+          )}
+          onCambiar={(vendedor) => onCambiar({ ...filtros, vendedor })}
+        />
+        <SelectFiltro
+          etiqueta="Canal"
+          valor={filtros.canal ? String(filtros.canal) : undefined}
+          opciones={opcionesCanal}
+          onCambiar={(canal) =>
+            onCambiar({ ...filtros, canal: canal ? Number(canal) : undefined })
+          }
+        />
+        <SelectFiltro
+          etiqueta="Producto"
+          valor={filtros.producto ? String(filtros.producto) : undefined}
+          opciones={productos.map((producto) => ({
+            id: String(producto.id),
+            name: producto.nombre,
+          }))}
+          onCambiar={(producto) =>
+            onCambiar({
+              ...filtros,
+              producto: producto ? Number(producto) : undefined,
+            })
+          }
+        />
+      </FiltrosPlegables>
       {hayFiltros && (
         <Button
           type="button"

@@ -111,11 +111,12 @@ export const TableroTarjeta = ({
           {...provided.dragHandleProps}
           style={estiloArrastre(provided.draggableProps.style, snapshot)}
           aria-busy={guardando || undefined}
+          data-arrastrando={snapshot.isDragging || undefined}
         >
           <Card
             className={cn(
               "gap-0 py-3 transition-[box-shadow,opacity] duration-200",
-              snapshot.isDragging ? "rotate-1 shadow-lg" : "shadow-sm",
+              snapshot.isDragging && "rotate-1 shadow-lg",
               guardando && "opacity-60",
             )}
           >
@@ -123,7 +124,8 @@ export const TableroTarjeta = ({
               <div className="flex items-start justify-between gap-2">
                 <Link
                   to={`/oportunidades/${oportunidad.id}`}
-                  className="min-w-0 font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  title={oportunidad.producto_servicio}
+                  className="line-clamp-2 min-w-0 font-medium break-words hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {oportunidad.producto_servicio}
                 </Link>

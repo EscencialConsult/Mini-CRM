@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +17,7 @@ import {
 import type { Actividad, Cliente } from "../domain/types";
 import { useCrmIdentity, useModulos } from "../providers/authProvider";
 import { Pill } from "../shared/badges";
+import { Cargando } from "../shared/Cargando";
 
 type Alcance = "mias" | "todas";
 
@@ -38,13 +38,7 @@ const Lista = ({
   children: ReactNode;
 }) => {
   if (isPending) {
-    return (
-      <div className="space-y-2" aria-busy="true" aria-label="Cargando">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-      </div>
-    );
+    return <Cargando />;
   }
   if (error) {
     return (
@@ -73,7 +67,7 @@ const ActividadesPendientes = ({
   });
 
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 space-y-2">
       <h3 className="text-sm font-medium">Tareas pendientes</h3>
       <Lista
         isPending={isPending}
@@ -120,7 +114,7 @@ const ProximosContactos = ({ responsableId }: { responsableId?: string }) => {
   const hoy = hoyIso();
 
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 space-y-2">
       <h3 className="text-sm font-medium">
         Próximos contactos (hasta {DIAS_PROXIMOS} días)
       </h3>

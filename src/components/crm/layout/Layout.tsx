@@ -1,8 +1,8 @@
+import { useLocation } from "react-router";
 import { Suspense, type ReactNode } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 
 import { Notification } from "@/components/admin/notification";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   SidebarInset,
   SidebarProvider,
@@ -19,6 +19,7 @@ import { useCrmIdentity } from "../providers/authProvider";
 import { useAhora } from "../shared/useAhora";
 import { AppSidebar } from "./AppSidebar";
 import { CambioClaveObligatorio } from "./CambioClaveObligatorio";
+import { Cargando } from "../shared/Cargando";
 
 /** Una cuenta suspendida no ve nada: se le explica en vez de mostrar pantallas vacías. */
 const CuentaSuspendida = ({ nombre }: { nombre: string }) => (
@@ -58,6 +59,8 @@ const Contenido = ({ children }: { children: ReactNode }) => {
 };
 
 export const Layout = ({ children }: { children: ReactNode }) => {
+  // Solo la sección: alta y ficha se abren sobre el listado sin volver a montarlo
+  const seccion = useLocation().pathname.split("/")[1];
   return (
     <SidebarProvider>
       <MarcaDeCuenta />
@@ -89,7 +92,7 @@ export const Layout = ({ children }: { children: ReactNode }) => {
               </div>
             )}
           >
-            <Suspense fallback={<Skeleton className="h-12 w-full" />}>
+            <Suspense key={seccion} fallback={<Cargando />}>
               <Contenido>{children}</Contenido>
             </Suspense>
           </ErrorBoundary>

@@ -1,12 +1,11 @@
 import { useGetList } from "ra-core";
 import { ArrowRight } from "lucide-react";
 
-import { Skeleton } from "@/components/ui/skeleton";
-
 import { formatFechaHora } from "../domain/format";
 import type { PedidoHistorial as RegistroHistorial } from "../domain/types";
 import { EstadoPedidoBadge } from "../shared/badges";
 import { useUsuarios } from "../shared/useUsuarios";
+import { Cargando } from "../shared/Cargando";
 
 /** Cada cambio de estado del pedido: de cuál a cuál, quién, cuándo y por qué. */
 export const PedidoHistorial = ({ pedidoId }: { pedidoId: number }) => {
@@ -30,14 +29,7 @@ export const PedidoHistorial = ({ pedidoId }: { pedidoId: number }) => {
 
   if (isPending) {
     return (
-      <div
-        className="space-y-2"
-        aria-busy="true"
-        aria-label="Cargando historial"
-      >
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-      </div>
+      <Cargando compacto etiqueta="Cargando historial" className="min-h-24" />
     );
   }
 

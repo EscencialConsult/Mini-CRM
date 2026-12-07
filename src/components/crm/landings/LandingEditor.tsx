@@ -335,7 +335,7 @@ export const LandingEditor = ({ landing: initial }: { landing: Landing }) => {
   return (
     <div className="flex h-[calc(100dvh-2rem)] min-h-[34rem] flex-col gap-2">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex max-w-full min-w-0 items-center gap-3">
           <Button
             asChild
             variant="ghost"
@@ -354,7 +354,9 @@ export const LandingEditor = ({ landing: initial }: { landing: Landing }) => {
           </Button>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2">
-              <h1 className="truncate text-lg font-semibold">{name}</h1>
+              <h1 className="max-w-full truncate text-lg font-semibold">
+                {name}
+              </h1>
               <SaveIndicator
                 state={saveState}
                 onRetry={() => saveNow().catch(() => undefined)}
@@ -365,22 +367,24 @@ export const LandingEditor = ({ landing: initial }: { landing: Landing }) => {
                 href={landingUrl(slug)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                title={landingAddress(slug)}
+                className="inline-flex max-w-full pointer-coarse:min-h-10 items-center gap-1 text-xs text-primary hover:underline"
               >
-                {landingAddress(slug)}
-                <ExternalLink className="size-3" />
+                <span className="truncate">{landingAddress(slug)}</span>
+                <ExternalLink className="size-3 shrink-0" />
               </a>
             )}
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
+        {/* Se achica y baja de renglón: sin eso, en el celular «Publicar» queda fuera de la pantalla */}
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           {hasUnpublishedChanges && (
             <Pill tono="aviso">{translate(`${EDITOR}.changes_pending`)}</Pill>
           )}
           {problems.length > 0 && (
             <button
               type="button"
-              className="inline-flex items-center gap-1 text-sm text-amber-700 underline-offset-2 hover:underline dark:text-amber-300"
+              className="inline-flex pointer-coarse:min-h-10 items-center gap-1 text-sm text-amber-700 underline-offset-2 hover:underline dark:text-amber-300"
               onClick={() =>
                 goTo({ tab: "settings", anchor: SETTINGS_ANCHORS.checklist })
               }

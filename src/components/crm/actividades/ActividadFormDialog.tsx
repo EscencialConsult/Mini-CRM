@@ -1,3 +1,7 @@
+import { useRef } from "react";
+
+import { hecho } from "@/juego";
+
 import type { Actividad, TipoActividad } from "../domain/types";
 import { useCrmIdentity } from "../providers/authProvider";
 import { DeleteRecordButton } from "../shared/DeleteRecordButton";
@@ -27,6 +31,20 @@ export const ActividadFormDialog = ({
   onSaved,
 }: ActividadFormDialogProps) => {
   const { identity } = useCrmIdentity();
+  const cajaCompletar = useRef<DOMRect | null>(null);
+
+  // Solo llega acá si la base aceptó el guardado
+  const alGuardar = (actividad: Actividad) => {
+    if (
+      cajaCompletar.current &&
+      actividad.completada &&
+      actividad.tipo !== "nota"
+    ) {
+      hecho(cajaCompletar.current);
+    }
+    if (onSaved) onSaved(actividad);
+    else onClose();
+  };
 
   return (
     <RecordFormDialog<Actividad>
@@ -60,9 +78,14 @@ export const ActividadFormDialog = ({
           />
         ) : null
       }
-      guardadosExtra={(actividad) => <GuardadosTarea actividad={actividad} />}
+      guardadosExtra={(actividad) => (
+        <GuardadosTarea
+          actividad={actividad}
+          alTocarCompletar={(caja) => (cajaCompletar.current = caja)}
+        />
+      )}
       onClose={onClose}
-      onSaved={onSaved}
+      onSaved={alGuardar}
     >
       <ActividadInputs clienteFijo={clienteId !== undefined} />
     </RecordFormDialog>

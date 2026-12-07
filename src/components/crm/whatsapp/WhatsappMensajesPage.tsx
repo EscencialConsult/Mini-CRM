@@ -14,7 +14,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -35,6 +34,7 @@ import {
   type ConfigMensajes,
   type Tramo,
 } from "./logica";
+import { Cargando } from "../shared/Cargando";
 
 const CLAVE = ["whatsapp", "mensajes"];
 
@@ -120,10 +120,10 @@ export const WhatsappMensajesPage = () => {
     }
   };
 
-  if (leida.isPending) return <Skeleton className="h-64 w-full" />;
+  if (leida.isPending) return <Cargando className="max-w-3xl" />;
   if (leida.isError) {
     return (
-      <Alert variant="destructive">
+      <Alert variant="destructive" className="max-w-3xl">
         <AlertDescription>
           {mensajeDe(leida.error, "No se pudo leer la configuración")}
         </AlertDescription>
@@ -132,7 +132,7 @@ export const WhatsappMensajesPage = () => {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="max-w-3xl space-y-8">
       <div>
         <h1 className="font-titulo text-2xl font-semibold">WhatsApp</h1>
         <p className="mt-1 text-sm text-muted-foreground">

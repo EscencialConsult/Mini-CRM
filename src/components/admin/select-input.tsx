@@ -25,8 +25,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { Cargando } from "@/components/crm/shared/Cargando";
 
 /**
  * Dropdown select input for choosing a single value from a list of options.
@@ -223,7 +223,7 @@ export const SelectInput = (props: SelectInputProps) => {
           </FormLabel>
         )}
         <div className="relative">
-          <Skeleton className="w-full h-9" />
+          <Cargando compacto />
         </div>
         <InputHelperText helperText={helperText} />
         <FormError />
@@ -281,7 +281,7 @@ export const SelectInput = (props: SelectInputProps) => {
               {field.value && field.value !== emptyValue ? (
                 <div
                   role="button"
-                  className="p-0 ml-auto pointer-events-auto hover:bg-transparent text-muted-foreground opacity-50 hover:opacity-100"
+                  className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-3 p-0 ml-auto pointer-events-auto hover:bg-transparent text-muted-foreground opacity-50 hover:opacity-100"
                   onClick={handleReset}
                 >
                   <X className="h-4 w-4" />

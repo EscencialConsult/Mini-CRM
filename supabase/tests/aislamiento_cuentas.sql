@@ -599,7 +599,8 @@ declare
     'reprogramar_actividades', 'cambiar_responsables_actividades', 'landing_estadisticas', 'landings_indicadores',
     'ventas_reporte', 'armar_lineas', 'normalizar_busqueda', 'clientes_marcar_acepta_whatsapp', 'stock_configurar', 'stock_registrar', 'stock_cargar', 'stock_resumen_general',
     'stock_recontar', 'whatsapp_mensajes_leer', 'whatsapp_mensajes_guardar', 'cuenta_marca_guardar',
-    'objetivos_avance'
+    'objetivos_avance', 'objetivos_puntaje', 'objetivos_historial', 'objetivos_cargar', 'objetivo_cambiar',
+    'objetivo_dar_de_baja'
   ];
 begin
   for f in
@@ -3257,12 +3258,12 @@ set local role authenticated;
 do $$
 declare v1 uuid := current_setting('t.oa_v1')::uuid; v2 uuid := current_setting('t.oa_v2')::uuid;
 begin
-  insert into public.objetivos (usuario_id, tipo, meta, periodo) values
-    (v1, 'ventas_monto', 500, 'diario'),
-    (v1, 'clientes_contactados', 2, 'diario'),
-    (v1, 'tareas_completadas', 1, 'semanal'),
-    (v1, 'ventas_cantidad', 3, 'mensual'),
-    (v2, 'ventas_cantidad', 2, 'diario');
+  insert into public.objetivos (usuario_id, tipo, meta, periodo, dias) values
+    (v1, 'ventas_monto', 500, 'diario', '{1,2,3,4,5,6,7}'),
+    (v1, 'clientes_contactados', 2, 'diario', '{1,2,3,4,5,6,7}'),
+    (v1, 'tareas_completadas', 1, 'semanal', '{1,2,3,4,5,6,7}'),
+    (v1, 'ventas_cantidad', 3, 'mensual', '{1,2,3,4,5,6,7}'),
+    (v2, 'ventas_cantidad', 2, 'diario', '{1,2,3,4,5,6,7}');
   insert into public.objetivos (usuario_id, tipo, meta, periodo, vigente_desde, vigente_hasta)
     values (v2, 'ventas_cantidad', 1, 'semanal', date '2026-06-10', date '2026-06-11');
   begin
@@ -3386,6 +3387,444 @@ begin
     raise exception 'FALLO: alguien sin permiso cambió o borró una meta';
   end if;
 end $$;
+
+-- ----------------------------------------------------------------------------
+-- Puntaje, versiones e historial (20261208100000). Junio de 2026 (lunes 1) tiene los mismos datos que
+-- scripts/probar-objetivos.mjs y tiene que dar los mismos números.
+-- ----------------------------------------------------------------------------
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare
+  a bigint; b bigint; c1 bigint; c2 bigint; c3 bigint; prod bigint;
+  u_adm uuid := gen_random_uuid(); u_p1 uuid := gen_random_uuid(); u_p2 uuid := gen_random_uuid();
+  u_p3 uuid := gen_random_uuid(); u_p4 uuid := gen_random_uuid(); u_p5 uuid := gen_random_uuid();
+  u_sin uuid := gen_random_uuid(); u_otro uuid := gen_random_uuid();
+begin
+  insert into public.cuentas (nombre) values ('Puntaje A') returning id into a;
+  insert into public.cuentas (nombre) values ('Puntaje B') returning id into b;
+  perform public.cuenta_sembrar(a);
+  perform public.cuenta_sembrar(b);
+  update public.cuentas set modulos = modulos || array['objetivos']::text[] where id in (a, b);
+  insert into auth.users (id, aud, role, email)
+  select u, 'authenticated', 'authenticated', 'puntaje-' || n || '@prueba.invalid'
+  from unnest(array[u_adm, u_p1, u_p2, u_p3, u_p4, u_p5, u_sin, u_otro]) with ordinality as t(u, n);
+  insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma)
+  select u, nom, 'Puntaje', 'puntaje-' || n || '@prueba.invalid', rol, cta, mods::text[], false
+  from (values
+    (u_adm, 'Admin', 'administrador', a, '{}', 1), (u_p1, 'P1', 'vendedor', a, '{panel,objetivos}', 2),
+    (u_p2, 'P2', 'vendedor', a, '{panel,objetivos}', 3), (u_p3, 'P3', 'vendedor', a, '{panel,objetivos}', 4),
+    (u_p4, 'P4', 'vendedor', a, '{panel,objetivos}', 5), (u_p5, 'P5', 'vendedor', a, '{panel,objetivos}', 6),
+    (u_sin, 'Sin', 'vendedor', a, '{panel}', 7), (u_otro, 'AdminB', 'administrador', b, '{}', 8)
+  ) as t(u, nom, rol, cta, mods, n);
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (a, 'persona', 'Uno', 'Pnt') returning id into c1;
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (a, 'persona', 'Dos', 'Pnt') returning id into c2;
+  insert into public.clientes (cuenta_id, tipo, nombre, apellido) values (a, 'persona', 'Tres', 'Pnt') returning id into c3;
+  insert into public.productos (cuenta_id, nombre, precio) values (a, 'Prod Pnt', 50) returning id into prod;
+
+  -- (vendedor, día, ventas, unidades por venta)
+  insert into public.oportunidades (cliente_id, productos, importe_estimado, resultado, fecha_cierre, asignados)
+  select c1, jsonb_build_array(jsonb_build_object('producto_id', prod, 'cantidad', t.unidades)), 0, 'ganada', t.dia,
+    array[t.u]
+  from (values
+    (u_p1, date '2026-06-15', 2, 1), (u_p1, date '2026-06-16', 1, 1), (u_p1, date '2026-06-18', 4, 1),
+    (u_p1, date '2026-06-19', 2, 1), (u_p1, date '2026-06-20', 5, 1),
+    (u_p2, date '2026-06-17', 8, 1),
+    (u_p3, date '2026-06-02', 1, 2), (u_p3, date '2026-06-09', 1, 1), (u_p3, date '2026-06-23', 1, 4),
+    (u_p3, date '2026-06-30', 1, 2)
+  ) as t(u, dia, ventas, unidades)
+  cross join lateral generate_series(1, t.ventas) n;
+  insert into public.actividades (tipo, cliente_id, titulo, completada, completada_en, creado_por) values
+    ('llamada', c1, 'uno', true, '2026-06-17 12:00-03', u_p2),
+    ('llamada', c2, 'dos', true, '2026-06-17 12:00-03', u_p2),
+    ('nota', c3, 'tres', true, '2026-06-17 12:00-03', u_p2);
+  insert into public.actividades (tipo, cliente_id, titulo, completada, completada_en, asignados) values
+    ('tarea', c1, 'hecha', true, '2026-06-17 12:00-03', array[u_p2]);
+
+  perform set_config('t.pa', a::text, true);
+  perform set_config('t.p_admin', u_adm::text, true);
+  perform set_config('t.p1', u_p1::text, true);
+  perform set_config('t.p2', u_p2::text, true);
+  perform set_config('t.p3', u_p3::text, true);
+  perform set_config('t.p4', u_p4::text, true);
+  perform set_config('t.p5', u_p5::text, true);
+  perform set_config('t.p_sin', u_sin::text, true);
+  perform set_config('t.p_otro', u_otro::text, true);
+  perform set_config('t.p_cliente', c1::text, true);
+end $$;
+
+-- Reglas del puntaje, con el administrador
+select set_config('request.jwt.claim.sub', current_setting('t.p_admin'), true);
+set local role authenticated;
+do $$
+declare
+  p1 uuid := current_setting('t.p1')::uuid; p2 uuid := current_setting('t.p2')::uuid;
+  p3 uuid := current_setting('t.p3')::uuid; r record; d jsonb;
+begin
+  insert into public.objetivos (usuario_id, tipo, meta, periodo, peso, dias, vigente_desde, vigente_hasta) values
+    -- P1: la diaria y la semanal cambian a mitad de semana
+    (p1, 'ventas_cantidad', 2, 'diario', 1, '{1,2,3,4,5}', '2026-06-15', '2026-06-17'),
+    (p1, 'ventas_cantidad', 4, 'diario', 3, '{1,2,3,4,5}', '2026-06-18', '2026-06-21'),
+    (p1, 'ventas_cantidad', 10, 'semanal', 1, '{1}', '2026-06-15', '2026-06-16'),
+    (p1, 'ventas_cantidad', 20, 'semanal', 1, '{1}', '2026-06-18', '2026-06-21'),
+    -- P2: el ejemplo del plan
+    (p2, 'ventas_cantidad', 10, 'semanal', 3, '{1}', '2026-06-15', '2026-06-21'),
+    (p2, 'clientes_contactados', 2, 'semanal', 2, '{1}', '2026-06-15', '2026-06-21'),
+    (p2, 'tareas_completadas', 1, 'semanal', 1, '{1}', '2026-06-15', '2026-06-21'),
+    -- P3: semanas que cruzan el mes
+    (p3, 'ventas_monto', 100, 'semanal', 1, '{1}', '2026-06-01', '2026-06-30'),
+    (p3, 'ventas_cantidad', 5, 'mensual', 1, '{1}', '2026-06-01', '2026-06-30');
+
+  -- Semana del 15 al 21 de junio
+  select * into r from public.objetivos_puntaje('semanal', date '2026-06-17') where usuario_id = p1;
+  d := r.detalle -> 0;
+  if r.puntaje <> 62 or r.metas <> 2 or r.cumplidas <> 0 or r.provisional
+     or r.desde <> date '2026-06-15' or r.hasta <> date '2026-06-21'
+     or d ->> 'periodo' <> 'diario' or (d ->> 'avance')::numeric <> 60 or (d ->> 'logrado')::numeric <> 9
+     or (d ->> 'unidades')::int <> 5 or (d ->> 'unidades_cumplidas')::int <> 2
+     or (d ->> 'meta')::numeric <> 4 or (d ->> 'peso')::int <> 3
+     or (r.detalle -> 1 ->> 'avance')::numeric <> 70 or (r.detalle -> 1 ->> 'meta')::numeric <> 20 then
+    raise exception 'FALLO: dos versiones en el mismo rango mal calculadas: %', to_jsonb(r);
+  end if;
+  select * into r from public.objetivos_puntaje('semanal', date '2026-06-17') where usuario_id = p2;
+  if r.puntaje <> 90 or r.metas <> 3 or r.cumplidas <> 2 then
+    raise exception 'FALLO: el ejemplo del plan no da 90: %', to_jsonb(r);
+  end if;
+
+  -- Junio: P3 tiene 4 semanas que terminan en junio (la del 29 termina en julio) y la mensual
+  select * into r from public.objetivos_puntaje('mensual', date '2026-06-10') where usuario_id = p3;
+  d := r.detalle -> 0;
+  if r.puntaje <> 71 or (d ->> 'unidades')::int <> 4 or (d ->> 'unidades_cumplidas')::int <> 2
+     or (d ->> 'avance')::numeric <> 62.5 or (d ->> 'logrado')::numeric <> 350
+     or (r.detalle -> 1 ->> 'avance')::numeric <> 80 then
+    raise exception 'FALLO: junio de P3 mal calculado: %', to_jsonb(r);
+  end if;
+  if (select puntaje from public.objetivos_puntaje('mensual', date '2026-06-10') where usuario_id = p1) <> 62
+     or (select puntaje from public.objetivos_puntaje('mensual', date '2026-06-10') where usuario_id = p2) <> 90 then
+    raise exception 'FALLO: junio de P1 o P2 mal calculado';
+  end if;
+
+  -- Día: el jueves 18 P1 cumplió; el sábado 20 su diaria no cuenta (ni en el puntaje ni en el avance)
+  if (select puntaje from public.objetivos_puntaje('diario', date '2026-06-18') where usuario_id = p1) <> 100 then
+    raise exception 'FALLO: el 18 de junio P1 cumplió su meta';
+  end if;
+  if exists (select 1 from public.objetivos_puntaje('diario', date '2026-06-20') where usuario_id = p1)
+     or exists (select 1 from public.objetivos_avance(date '2026-06-20') where usuario_id = p1 and periodo = 'diario') then
+    raise exception 'FALLO: una diaria contó un día no marcado';
+  end if;
+  if (select count(*) from public.objetivos_avance(date '2026-06-17') where usuario_id = p1 and periodo = 'semanal'
+        and meta = 20 and logrado = 14 and desde = date '2026-06-15' and hasta = date '2026-06-21') <> 1 then
+    raise exception 'FALLO: dos versiones en la semana no se juntan en el avance';
+  end if;
+
+  -- Historial: grilla completa de junio y julio
+  if (select string_agg(coalesce(puntaje::text, '-'), ',' order by vendedor, desde)
+      from public.objetivos_historial('mensual', 2, date '2026-07-15') where usuario_id in (p1, p2, p3))
+     is distinct from '62,-,90,-,71,100' then
+    raise exception 'FALLO: historial mensual: %',
+      (select jsonb_agg(to_jsonb(h)) from public.objetivos_historial('mensual', 2, date '2026-07-15') h);
+  end if;
+  if (select count(*) from public.objetivos_historial('semanal', null, date '2026-06-17') where usuario_id = p2) <> 8 then
+    raise exception 'FALLO: el historial semanal no trae 8 semanas';
+  end if;
+  begin
+    perform public.objetivos_puntaje('anual');
+    raise exception 'FALLO: aceptó un período que no existe';
+  exception when invalid_parameter_value then null;
+  end;
+end $$;
+
+-- Lo que está en curso (P4, metas que arrancan hoy y una tarea hecha de dos)
+reset role;
+insert into public.actividades (tipo, cliente_id, titulo, completada, asignados)
+values ('tarea', current_setting('t.p_cliente')::bigint, 'hoy 1', true, array[current_setting('t.p4')::uuid]);
+set local role authenticated;
+do $$
+declare
+  p4 uuid := current_setting('t.p4')::uuid; r record;
+  hoy date := (now() at time zone 'America/Argentina/Buenos_Aires')::date;
+  domingo date := date_trunc('week', (now() at time zone 'America/Argentina/Buenos_Aires')::date::timestamp)::date + 6;
+begin
+  insert into public.objetivos (usuario_id, tipo, meta, periodo, dias) values
+    (p4, 'tareas_completadas', 2, 'diario', '{1,2,3,4,5,6,7}'),
+    (p4, 'clientes_contactados', 5, 'semanal', '{1}');
+  -- Vista Día: entra con el avance parcial
+  select * into r from public.objetivos_puntaje('diario') where usuario_id = p4;
+  if r.puntaje <> 50 or not r.provisional then
+    raise exception 'FALLO: hoy debe entrar con avance parcial en la vista Día: %', to_jsonb(r);
+  end if;
+  -- Vista Semana: el día en curso sin cumplir no cuenta; la semanal sí
+  select * into r from public.objetivos_puntaje('semanal') where usuario_id = p4;
+  if r.puntaje <> 0 or r.metas <> 1 or not r.provisional then
+    raise exception 'FALLO: hoy sin cumplir contó en la semana: %', to_jsonb(r);
+  end if;
+  -- Vista Mes: la semana en curso sin cumplir tampoco; el vendedor figura igual, sin puntaje
+  select * into r from public.objetivos_puntaje('mensual', domingo) where usuario_id = p4;
+  if r.usuario_id is null or r.puntaje is not null or r.metas <> 0 or r.detalle <> '[]'::jsonb then
+    raise exception 'FALLO: lo que está en curso sin cumplir contó en el mes: %', to_jsonb(r);
+  end if;
+end $$;
+reset role;
+insert into public.actividades (tipo, cliente_id, titulo, completada, asignados)
+values ('tarea', current_setting('t.p_cliente')::bigint, 'hoy 2', true, array[current_setting('t.p4')::uuid]);
+set local role authenticated;
+do $$
+declare p4 uuid := current_setting('t.p4')::uuid;
+begin
+  if (select puntaje from public.objetivos_puntaje('diario') where usuario_id = p4) <> 100
+     or (select puntaje from public.objetivos_puntaje('semanal') where usuario_id = p4) <> 50 then
+    raise exception 'FALLO: hoy ya cumplido tiene que contar en la semana';
+  end if;
+end $$;
+
+-- Cambiar y dar de baja sin reescribir el pasado (P5)
+do $$
+declare
+  p4 uuid := current_setting('t.p4')::uuid; p5 uuid := current_setting('t.p5')::uuid;
+  hoy date := (now() at time zone 'America/Argentina/Buenos_Aires')::date;
+  lunes date; mes date; ultimo date; d bigint; s bigint; m bigint; futura bigint; nueva bigint; r record;
+begin
+  lunes := date_trunc('week', hoy::timestamp)::date;
+  mes := date_trunc('month', hoy::timestamp)::date;
+  insert into public.objetivos (usuario_id, tipo, meta, periodo, dias, vigente_desde)
+    values (p5, 'ventas_cantidad', 2, 'diario', '{7,1,2,3,4,5,6,1}', hoy - 10) returning id into d;
+  insert into public.objetivos (usuario_id, tipo, meta, periodo, vigente_desde)
+    values (p5, 'ventas_monto', 100, 'semanal', hoy - 30) returning id into s;
+  insert into public.objetivos (usuario_id, tipo, meta, periodo, vigente_desde)
+    values (p5, 'tareas_completadas', 3, 'mensual', hoy - 60) returning id into m;
+  if (select dias from public.objetivos where id = d) <> '{1,2,3,4,5,6,7}' then
+    raise exception 'FALLO: los días no quedan ordenados y sin repetir';
+  end if;
+
+  select * into r from public.objetivo_cambiar(d, 4, 3);
+  nueva := r.objetivo_id;
+  if r.rige_desde <> hoy + 1 or nueva = d
+     or not exists (select 1 from public.objetivos where id = d and meta = 2 and peso = 1 and vigente_hasta = hoy)
+     or not exists (select 1 from public.objetivos where id = nueva and meta = 4 and peso = 3
+                    and vigente_desde = hoy + 1 and vigente_hasta is null and activo) then
+    raise exception 'FALLO: el cambio desde el próximo día no versionó bien';
+  end if;
+  -- Un segundo cambio corrige el programado, sin crear otra versión
+  select * into r from public.objetivo_cambiar(d, 6);
+  if r.objetivo_id <> nueva or r.rige_desde <> hoy + 1
+     or (select count(*) from public.objetivos where usuario_id = p5 and periodo = 'diario') <> 2
+     or (select meta from public.objetivos where id = nueva) <> 6 then
+    raise exception 'FALLO: el segundo cambio no corrigió el programado';
+  end if;
+  if (select (detalle -> 0 ->> 'meta')::numeric from public.objetivos_puntaje('diario', hoy - 1) where usuario_id = p5) <> 2 then
+    raise exception 'FALLO: cambiar la meta reescribió el día anterior';
+  end if;
+  select * into r from public.objetivo_cambiar(d, 8, null, null, 'corregir');
+  if r.objetivo_id <> d
+     or (select (detalle -> 0 ->> 'meta')::numeric from public.objetivos_puntaje('diario', hoy - 1) where usuario_id = p5) <> 8 then
+    raise exception 'FALLO: corregir también lo anterior no cambió el pasado';
+  end if;
+  select * into r from public.objetivo_cambiar(d, 8);
+  if r.rige_desde is not null then raise exception 'FALLO: un cambio sin cambios creó algo'; end if;
+  select * into r from public.objetivo_cambiar(s, 200);
+  if r.rige_desde <> lunes + 7 or (select vigente_hasta from public.objetivos where id = s) <> lunes + 6 then
+    raise exception 'FALLO: la semanal no cambia desde el lunes que viene';
+  end if;
+  if (select rige_desde from public.objetivo_cambiar(m, 9)) <> (mes + interval '1 month')::date then
+    raise exception 'FALLO: la mensual no cambia desde el mes que viene';
+  end if;
+
+  -- Baja: cuenta hasta el fin del período y anula el cambio programado
+  ultimo := public.objetivo_dar_de_baja(d);
+  if ultimo <> hoy or exists (select 1 from public.objetivos where id = nueva and activo) then
+    raise exception 'FALLO: la baja de la diaria no cierra hoy o no anula el cambio programado';
+  end if;
+  ultimo := public.objetivo_dar_de_baja(s);
+  if ultimo <> lunes + 6 or (select count(*) from public.objetivos where usuario_id = p5 and activo) <> 4 then
+    raise exception 'FALLO: la baja de la semanal no cierra el domingo';
+  end if;
+  ultimo := public.objetivo_dar_de_baja(m, hoy - 5);
+  if ultimo <> hoy - 5
+     or (select count(*) from public.objetivos where usuario_id = p5 and periodo = 'mensual' and activo) <> 1 then
+    raise exception 'FALLO: la baja con fecha no cierra bien';
+  end if;
+  insert into public.objetivos (usuario_id, tipo, meta, periodo, vigente_desde)
+    values (p5, 'clientes_contactados', 2, 'diario', hoy + 30) returning id into futura;
+  ultimo := public.objetivo_dar_de_baja(futura);
+  if ultimo is not null or exists (select 1 from public.objetivos where id = futura and activo) then
+    raise exception 'FALLO: la baja de una meta que no empezó debe anularla';
+  end if;
+
+  -- Sin superposición de fechas
+  begin
+    insert into public.objetivos (usuario_id, tipo, meta, periodo, vigente_desde)
+      values (p5, 'ventas_cantidad', 1, 'diario', hoy);
+    raise exception 'FALLO: dos versiones se superponen';
+  exception when unique_violation then null;
+  end;
+  insert into public.objetivos (usuario_id, tipo, meta, periodo, vigente_desde)
+    values (p5, 'ventas_cantidad', 1, 'diario', hoy + 1);
+  begin
+    insert into public.objetivos (usuario_id, tipo, meta, periodo, dias) values (p5, 'ventas_monto', 1, 'diario', '{}');
+    raise exception 'FALLO: aceptó una meta sin días';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.objetivos (usuario_id, tipo, meta, periodo, peso) values (p5, 'ventas_monto', 1, 'diario', 6);
+    raise exception 'FALLO: aceptó un peso fuera de 1 a 5';
+  exception when check_violation then null;
+  end;
+
+  -- Alta para varios: P5 ya la tiene, P4 no
+  insert into public.objetivos (usuario_id, tipo, meta, periodo) values (p5, 'clientes_contactados', 5, 'mensual');
+  if (select count(*) filter (where objetivo_id is not null and usuario_id = p4) * 10
+             + count(*) filter (where objetivo_id is null and motivo is not null and usuario_id = p5)
+      from public.objetivos_cargar(array[p4, p5, p4], 'clientes_contactados', 'mensual', 7, 2)) <> 11 then
+    raise exception 'FALLO: la carga para varios vendedores';
+  end if;
+  perform set_config('t.p_meta', d::text, true);
+end $$;
+
+-- Fechas y meta se guardan en una sola operación: si algo falla, no queda nada a medias
+do $$
+declare
+  p5 uuid := current_setting('t.p5')::uuid;
+  hoy date := (now() at time zone 'America/Argentina/Buenos_Aires')::date;
+  lunes date; v_id bigint; nueva bigint; r record;
+begin
+  lunes := date_trunc('week', hoy::timestamp)::date;
+  insert into public.objetivos (usuario_id, tipo, meta, periodo, vigente_desde)
+    values (p5, 'tareas_completadas', 3, 'semanal', hoy - 14) returning id into v_id;
+
+  begin
+    perform public.objetivo_cambiar(v_id, 2.5, null, null, 'proximo', hoy - 21, lunes + 13);
+    raise exception 'FALLO: aceptó una cantidad con decimales';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.objetivo_cambiar(v_id, 5, null, null, 'proximo', hoy - 21, lunes + 6);
+    raise exception 'FALLO: cambió desde la semana que viene una meta que termina esta';
+  exception when invalid_parameter_value then null;
+  end;
+  if (select count(*) from public.objetivos where usuario_id = p5 and tipo = 'tareas_completadas' and periodo = 'semanal') <> 1
+     or not exists (select 1 from public.objetivos
+                    where id = v_id and meta = 3 and vigente_desde = hoy - 14 and vigente_hasta is null) then
+    raise exception 'FALLO: una edición que falló dejó cambios a medias';
+  end if;
+
+  begin
+    perform public.objetivo_cambiar(v_id, p_hasta => lunes + 6);
+    raise exception 'FALLO: aceptó un hasta sin desde';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.objetivo_cambiar(v_id, p_desde => hoy, p_hasta => hoy - 1);
+    raise exception 'FALLO: aceptó una vigencia que termina antes de empezar';
+  exception when invalid_parameter_value then null;
+  end;
+
+  select * into r from public.objetivo_cambiar(v_id, 5, null, null, 'proximo', hoy - 21, lunes + 13);
+  nueva := r.objetivo_id;
+  if r.rige_desde <> lunes + 7
+     or not exists (select 1 from public.objetivos
+                    where id = v_id and meta = 3 and vigente_desde = hoy - 21 and vigente_hasta = lunes + 6)
+     or not exists (select 1 from public.objetivos
+                    where id = nueva and meta = 5 and vigente_desde = lunes + 7 and vigente_hasta = lunes + 13) then
+    raise exception 'FALLO: fechas y meta juntas no versionaron bien';
+  end if;
+  -- Solo fechas: se guardan sin crear versiones; hasta nulo es «sin fin»
+  select * into r from public.objetivo_cambiar(nueva, p_desde => lunes + 7);
+  if r.rige_desde is not null or r.objetivo_id <> nueva
+     or not exists (select 1 from public.objetivos where id = nueva and meta = 5 and vigente_hasta is null) then
+    raise exception 'FALLO: cambiar solo las fechas';
+  end if;
+end $$;
+
+-- El vendedor ve solo lo suyo y no escribe
+select set_config('request.jwt.claim.sub', current_setting('t.p1'), true);
+do $$
+declare p1 uuid := current_setting('t.p1')::uuid; v_meta bigint;
+begin
+  if not exists (select 1 from public.objetivos_puntaje('semanal', date '2026-06-17'))
+     or exists (select 1 from public.objetivos_puntaje('semanal', date '2026-06-17') where usuario_id <> p1)
+     or exists (select 1 from public.objetivos_puntaje('mensual') where usuario_id <> p1)
+     or exists (select 1 from public.objetivos_historial('mensual', 12) where usuario_id <> p1) then
+    raise exception 'FALLO: el vendedor ve el puntaje de otro';
+  end if;
+  select id into v_meta from public.objetivos limit 1;
+  begin
+    perform public.objetivo_cambiar(v_meta, 1);
+    raise exception 'FALLO: un vendedor cambió una meta';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.objetivo_dar_de_baja(v_meta);
+    raise exception 'FALLO: un vendedor dio de baja una meta';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.objetivos_cargar(array[p1], 'ventas_monto', 'mensual', 1);
+    raise exception 'FALLO: un vendedor cargó metas';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- Sin el módulo: ni puntaje ni historial
+select set_config('request.jwt.claim.sub', current_setting('t.p_sin'), true);
+do $$
+begin
+  begin
+    perform public.objetivos_puntaje('mensual');
+    raise exception 'FALLO: sin el módulo llamó a objetivos_puntaje';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.objetivos_historial('mensual');
+    raise exception 'FALLO: sin el módulo llamó a objetivos_historial';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- Otra cuenta: no ve ni toca nada de A
+select set_config('request.jwt.claim.sub', current_setting('t.p_otro'), true);
+do $$
+declare meta_a bigint := current_setting('t.p_meta')::bigint;
+begin
+  if exists (select 1 from public.objetivos_puntaje('mensual', date '2026-06-10'))
+     or exists (select 1 from public.objetivos_historial('mensual', 12)) then
+    raise exception 'FALLO: B ve el puntaje de A';
+  end if;
+  begin
+    perform public.objetivo_cambiar(meta_a, 1, null, null, 'corregir');
+    raise exception 'FALLO: B cambió una meta de A';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.objetivo_dar_de_baja(meta_a, date '2026-01-01');
+    raise exception 'FALLO: B dio de baja una meta de A';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform public.objetivos_cargar(array[current_setting('t.p1')::uuid], 'ventas_monto', 'mensual', 1);
+    raise exception 'FALLO: B cargó una meta a un vendedor de A';
+  exception when foreign_key_violation then null;
+  end;
+end $$;
+
+-- Sin el módulo en la cuenta, ni su administrador
+reset role;
+update public.cuentas set modulos = array_remove(modulos, 'objetivos') where id = current_setting('t.pa')::bigint;
+select set_config('request.jwt.claim.sub', current_setting('t.p_admin'), true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.objetivos_puntaje('mensual');
+    raise exception 'FALLO: una cuenta sin el módulo llamó a objetivos_puntaje';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.objetivo_cambiar(current_setting('t.p_meta')::bigint, 1);
+    raise exception 'FALLO: una cuenta sin el módulo cambió una meta';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
 
 select 'aislamiento_ok' as resultado;
 

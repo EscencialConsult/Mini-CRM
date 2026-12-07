@@ -2,6 +2,7 @@ import { Check, RotateCcw } from "lucide-react";
 import { useNotify, useUpdate } from "ra-core";
 
 import { Button } from "@/components/ui/button";
+import { hecho } from "@/juego";
 
 import type { Actividad } from "../domain/types";
 import { useRefrescarDatos } from "../shared/useRefrescarDatos";
@@ -27,6 +28,8 @@ export const ActividadCompletar = ({ actividad }: { actividad: Actividad }) => {
       className="min-h-10 shrink-0"
       onClick={(evento) => {
         evento.stopPropagation();
+        // Se mide al tocar: cuando responde la base, la fila puede haberse movido
+        const caja = evento.currentTarget.getBoundingClientRect();
         actualizar(
           "actividades",
           {
@@ -38,7 +41,11 @@ export const ActividadCompletar = ({ actividad }: { actividad: Actividad }) => {
             mutationMode: "optimistic",
             onError: () =>
               notify("No se pudo actualizar la tarea", { type: "error" }),
-            onSettled: () => void refrescar(),
+            // En modo optimista onSuccess corre antes de la respuesta: acá ya se sabe
+            onSettled: (_dato, error) => {
+              if (completar && !error) hecho(caja);
+              void refrescar();
+            },
           },
         );
       }}

@@ -224,6 +224,20 @@ const RESOURCES: Record<string, ResourceConfig> = {
     table: "landings",
     writable: ["nombre", "slug", "borrador"],
   },
+  // Sin esta entrada las escrituras salen vacías. Meta, peso, días y fechas de una
+  // meta cargada se cambian juntos con objetivo_cambiar; acá, anular y activar
+  objetivos: {
+    table: "objetivos",
+    writable: [
+      "usuario_id",
+      "tipo",
+      "meta",
+      "periodo",
+      "vigente_desde",
+      "vigente_hasta",
+      "activo",
+    ],
+  },
 };
 
 const BUCKET_IMAGENES_LANDING = "landing-imagenes";

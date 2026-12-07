@@ -40,7 +40,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import {
   formatFechaHora,
@@ -53,6 +52,7 @@ import { LandingPublishSwitch } from "./LandingPublishSwitch";
 import { LandingThumbnail } from "./LandingThumbnail";
 import { landingAddress, landingLeadsPath, landingUrl } from "./landingUrls";
 import { useLandingPublishing } from "./useLandingPublishing";
+import { Cargando } from "../shared/Cargando";
 
 const OVERVIEW_DAYS = 30;
 // Sin la versión publicada: el listado no la muestra y puede ser pesada
@@ -297,7 +297,7 @@ export const LandingList = () => {
             {translate("crm.common.load_error")}
           </p>
         )}
-        {isPending && !error && <Skeleton className="h-64 w-full" />}
+        {isPending && !error && <Cargando className="h-64" />}
         {!isPending && !error && !landings.length && (
           <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-12 text-center">
             <Globe className="size-8 text-muted-foreground" aria-hidden />

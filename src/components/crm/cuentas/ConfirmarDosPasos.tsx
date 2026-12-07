@@ -4,9 +4,9 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import { confirmarCodigoMfa, leerEstadoMfa } from "../providers/mfa";
+import { Cargando } from "../shared/Cargando";
 
 const mensajeDe = (error: unknown): string =>
   error instanceof Error ? error.message : "No se pudo confirmar el código";
@@ -37,12 +37,7 @@ export const ConfirmarDosPasos = ({ children }: { children: ReactNode }) => {
   });
 
   if (estado.isPending) {
-    return (
-      <div className="space-y-3" aria-busy="true">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-      </div>
-    );
+    return <Cargando compacto className="min-h-24" />;
   }
 
   const datos = estado.data;

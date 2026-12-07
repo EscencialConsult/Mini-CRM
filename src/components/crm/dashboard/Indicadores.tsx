@@ -9,8 +9,6 @@ import {
 import { useStore, type SortPayload } from "ra-core";
 import { useCallback } from "react";
 
-import { Skeleton } from "@/components/ui/skeleton";
-
 import { formatMoneda, formatNumero, plural } from "../domain/format";
 import type { Modulo } from "../domain/modulos";
 import type { PanelIndicadores } from "../domain/types";
@@ -20,6 +18,7 @@ import type { VistaOportunidades } from "../oportunidades/vistaOportunidades";
 import type { FiltrosVentas } from "../ventas/filtrosVentas";
 import type { PeriodoId, RangoFechas } from "./periodos";
 import { useIndicadores } from "./usePanel";
+import { Cargando } from "../shared/Cargando";
 
 interface IndicadorProps {
   /** Módulo sin el cual el indicador no se muestra. */
@@ -41,7 +40,7 @@ const Indicador = ({
   <button
     type="button"
     onClick={onAbrir}
-    className="flex h-full w-full flex-col gap-1 border-r border-b p-4 text-left transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    className="flex h-full w-full flex-col gap-1 border-r border-b p-4 text-left transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset *:transition-[translate] *:duration-100 pulsado:*:translate-y-[2px]"
   >
     <span className="font-subtitulo flex items-center justify-between text-xs font-medium tracking-wide text-muted-foreground uppercase">
       {titulo}
@@ -190,21 +189,13 @@ export const Indicadores = ({
   return (
     <section
       aria-label="Indicadores"
-      className="overflow-hidden rounded-lg border bg-card"
+      className="overflow-hidden rounded-lg border bg-card shadow-[0_3px_0_color-mix(in_oklab,var(--foreground)_9%,var(--background)),0_6px_14px_-8px_rgb(0_0_0/0.14)] dark:shadow-[0_3px_0_color-mix(in_oklab,var(--background),black_55%)]"
     >
-      <div className="-mr-px -mb-px grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
+      <div className="-mr-px -mb-px flex flex-wrap *:h-auto *:w-auto *:grow *:basis-48">
         {isPending ? (
-          Array.from({ length: 5 }, (_, indice) => (
-            <div
-              key={indice}
-              className="space-y-2 border-r border-b p-4"
-              aria-busy="true"
-            >
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-8 w-32" />
-              <Skeleton className="h-3 w-40" />
-            </div>
-          ))
+          <div className="border-r border-b">
+            <Cargando compacto className="h-28" />
+          </div>
         ) : error || !data ? (
           <p
             role="alert"

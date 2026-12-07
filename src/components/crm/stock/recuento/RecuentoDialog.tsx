@@ -16,7 +16,6 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import { aCsv, descargarArchivo } from "../../clientes/importacion/csv";
 import { plural } from "../../domain/format";
@@ -36,6 +35,7 @@ import {
   type InterpretacionRecuento,
   type ProductoParaRecuento,
 } from "./interpretarRecuento";
+import { Cargando } from "../../shared/Cargando";
 
 const TAMANO_MAXIMO = 3 * 1024 * 1024;
 const TANDA = 500;
@@ -315,9 +315,7 @@ export const RecuentoDialog = ({ onClose }: { onClose: () => void }) => {
           </Alert>
         )}
 
-        {lectura && !lectura.problema && productos.isPending && (
-          <Skeleton className="h-24 w-full" />
-        )}
+        {lectura && !lectura.problema && productos.isPending && <Cargando />}
         {productos.isError && (
           <Alert variant="destructive">
             <AlertDescription>

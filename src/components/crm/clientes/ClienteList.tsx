@@ -137,7 +137,7 @@ const columnas: ColumnaLista<Cliente>[] = [
     etiquetaTarjeta: "Contacto",
     celda: (cliente) =>
       cliente.telefono || cliente.email ? (
-        <span className="block truncate">
+        <span className="block wrap-anywhere md:truncate">
           {cliente.telefono}
           {cliente.telefono && cliente.email && (
             <span className="block text-xs text-muted-foreground">
@@ -149,6 +149,18 @@ const columnas: ColumnaLista<Cliente>[] = [
       ) : (
         <span className="text-muted-foreground">—</span>
       ),
+  },
+  {
+    id: "ultima_compra",
+    encabezado: "Última compra",
+    orden: "ultima_compra",
+    etiquetaTarjeta: "Última compra",
+    celda: (cliente) => <UltimaCompra cliente={cliente} />,
+  },
+  {
+    id: "contactar",
+    encabezado: "Escribir",
+    celda: (cliente) => <BotonWhatsapp cliente={cliente} />,
   },
   {
     id: "estado",
@@ -174,18 +186,6 @@ const columnas: ColumnaLista<Cliente>[] = [
       cliente.asignado_nombre ?? (
         <span className="text-muted-foreground">Sin asignar</span>
       ),
-  },
-  {
-    id: "ultima_compra",
-    encabezado: "Última compra",
-    orden: "ultima_compra",
-    etiquetaTarjeta: "Última compra",
-    celda: (cliente) => <UltimaCompra cliente={cliente} />,
-  },
-  {
-    id: "contactar",
-    encabezado: "Escribir",
-    celda: (cliente) => <BotonWhatsapp cliente={cliente} />,
   },
   {
     id: "proximo_contacto",

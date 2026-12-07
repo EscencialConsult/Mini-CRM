@@ -2,7 +2,6 @@ import { CircleCheckBig, Percent, Wallet, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -25,6 +24,7 @@ import type { VentasReporte } from "../domain/types";
 import { BarrasHorizontales, type BarraDato } from "./BarrasHorizontales";
 import { GraficoCircular, type PorcionDato } from "./GraficoCircular";
 import { useVentasReporte, type FiltrosVentas } from "./filtrosVentas";
+import { Cargando } from "../shared/Cargando";
 
 const porcentaje = (valor: number | null | undefined) =>
   valor === null || valor === undefined ? "—" : formatPorcentaje(valor);
@@ -59,13 +59,7 @@ const Indicadores = ({
   datos: VentasReporte["indicadores"] | undefined;
 }) => {
   if (!datos) {
-    return (
-      <>
-        {Array.from({ length: 3 }, (_, indice) => (
-          <Skeleton key={indice} className="h-28 rounded-xl" />
-        ))}
-      </>
-    );
+    return <Cargando compacto className="col-span-full min-h-28" />;
   }
   const indicadores: IndicadorProps[] = [
     {
@@ -250,7 +244,7 @@ const Ranking = ({
     </CardHeader>
     <CardContent>
       {isPending ? (
-        <Skeleton className="h-40 w-full" aria-label="Cargando" />
+        <Cargando className="h-40" />
       ) : error ? (
         <p role="alert" className="text-sm text-destructive">
           No se pudo cargar el ranking.

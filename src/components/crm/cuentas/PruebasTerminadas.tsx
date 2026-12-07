@@ -148,7 +148,7 @@ export const PruebasTerminadas = () => {
                       ¿Le interesó?
                     </Button>
                   )}
-                  <Button asChild className="min-h-10">
+                  <Button asChild variant="outline" className="min-h-10">
                     <Link to={`/cuentas/${cuenta.id}`}>Abrir cuenta</Link>
                   </Button>
                 </div>

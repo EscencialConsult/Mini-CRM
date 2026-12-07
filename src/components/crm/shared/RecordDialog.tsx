@@ -57,6 +57,23 @@ const dejarSalirCopia = (panel: HTMLElement) => {
   }, DURACION_SALIDA_MS + 50);
 };
 
+const ENFOCABLES =
+  "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])";
+// Campos donde un Enter no ejecuta ninguna acción
+const CAMPOS =
+  "input, textarea, select, [role=combobox], [role=radiogroup], [role=radio]";
+
+/**
+ * Al abrir, Radix enfoca lo primero que encuentra: en una ficha es la acción del
+ * encabezado («Dar de baja») y un Enter la dispara. Salvo que lo primero sea un
+ * campo del formulario (un alta), el foco queda en el panel; Tab sigue desde ahí.
+ */
+const enfocarSinActivar = (evento: Event, panel: HTMLElement | null) => {
+  if (!panel || panel.querySelector(ENFOCABLES)?.matches(CAMPOS)) return;
+  evento.preventDefault();
+  panel.focus();
+};
+
 /**
  * Panel lateral estándar de los registros: se desliza desde la derecha, de alto
  * completo, y deja el listado visible al costado. Tiene scroll propio.
@@ -89,8 +106,11 @@ export const RecordDialog = ({
       <SheetContent
         ref={panelRef}
         side="right"
+        onOpenAutoFocus={(evento) =>
+          enfocarSinActivar(evento, panelRef.current)
+        }
         className={cn(
-          "w-full max-w-[100vw] gap-0 overflow-hidden bg-card p-0 sm:max-w-[calc(100vw-3rem)] data-[state=closed]:duration-150 data-[state=open]:duration-200",
+          "w-full max-w-[100vw] gap-0 overflow-hidden bg-card p-0 outline-none sm:max-w-[calc(100vw-3rem)] data-[state=closed]:duration-150 data-[state=open]:duration-200",
           ANCHOS[size],
         )}
       >

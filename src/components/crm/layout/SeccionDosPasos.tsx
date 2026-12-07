@@ -5,7 +5,6 @@ import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import { CopiarBoton } from "../cuentas/CopiarBoton";
 import {
@@ -15,6 +14,7 @@ import {
   leerEstadoMfa,
 } from "../providers/mfa";
 import { Pill } from "../shared/badges";
+import { Cargando } from "../shared/Cargando";
 
 interface Inscripcion {
   factorId: string;
@@ -256,12 +256,7 @@ export const SeccionDosPasos = () => {
       />
     );
   } else if (estado.isPending) {
-    contenido = (
-      <div className="space-y-3" aria-busy="true">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-2/3" />
-      </div>
-    );
+    contenido = <Cargando compacto className="min-h-24" />;
   } else if (estado.isError) {
     contenido = (
       <div className="space-y-3">

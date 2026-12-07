@@ -10,9 +10,9 @@ import {
 
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { Skeleton } from "../ui/skeleton";
 import { InputHelperText } from "@/components/admin/input-helper-text";
 import { FormError, FormField } from "@/components/admin/form";
+import { Cargando } from "@/components/crm/shared/Cargando";
 
 /**
  * Creates a list of sub-forms for editing arrays of data embedded inside a record.
@@ -69,7 +69,7 @@ export const ArrayInput = (props: ArrayInputProps) => {
   const labelId = React.useId();
 
   if (isPending) {
-    return <Skeleton className="w-full h-9" />;
+    return <Cargando compacto />;
   }
 
   return (

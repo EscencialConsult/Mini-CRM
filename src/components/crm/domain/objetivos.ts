@@ -1,6 +1,7 @@
 // Objetivos por vendedor: tipos, textos y la lógica pura del avance (sin imports de valor: lo prueba
 // scripts/probar-objetivos.mjs con Node, sin compilar). El cálculo real lo hace la base
-// (public.objetivos_avance); acá se replica el período para mostrarlo y probarlo.
+// (public.objetivos_avance, objetivos_puntaje y objetivos_historial); acá se replican el período y las
+// reglas del puntaje para mostrarlos y probarlos.
 
 export type TipoObjetivo =
   | "ventas_cantidad"
@@ -21,6 +22,10 @@ export interface Objetivo {
   vigente_hasta: string | null;
   activo: boolean;
   creado_en: string;
+  /** 1 a 5. Falta si la base todavía no tiene la migración del puntaje (igual que `dias`). */
+  peso?: number;
+  /** Días ISO (1 lunes … 7 domingo) en que cuenta una meta diaria. */
+  dias?: number[];
 }
 
 /** Renglón de la RPC `objetivos_avance`. */
@@ -236,4 +241,368 @@ export const agruparPorVendedor = (
     if (fila.cumplido) grupo.cumplidos += 1;
   }
   return [...grupos.values()];
+};
+
+// ----------------------------------------------------------------------------
+// Puntaje (0 a 100), posiciones e historial
+// ----------------------------------------------------------------------------
+export type EstadoPuntaje = "cumplio" | "casi" | "no_cumplio";
+
+/** «Desde el próximo período» o «corregir también lo anterior» (RPC objetivo_cambiar). */
+export type ModoCambio = "proximo" | "corregir";
+
+/** Una meta (tipo + período) dentro del puntaje de un vendedor. */
+export interface MetaPuntaje {
+  /** La última versión que contó. */
+  objetivo_id: number;
+  tipo: TipoObjetivo;
+  periodo: PeriodoObjetivo;
+  peso: number;
+  /** Meta de un período (un día, una semana o un mes). */
+  meta: number;
+  /** Suma de lo logrado en los días o semanas que contaron. */
+  logrado: number;
+  /** De 0 a 100: con tope y promediado entre las unidades que contaron. */
+  avance: number;
+  cumplida: boolean;
+  /** Días, semanas o meses que contaron. */
+  unidades: number;
+  unidades_cumplidas: number;
+}
+
+export interface ResultadoPuntaje {
+  /** Nulo: todavía no hay nada que contar. */
+  puntaje: number | null;
+  metas: number;
+  cumplidas: number;
+  detalle: MetaPuntaje[];
+}
+
+/** Renglón de la RPC `objetivos_puntaje`. */
+export interface PuntajeVendedor extends ResultadoPuntaje {
+  usuario_id: string;
+  vendedor: string;
+  desde: string;
+  hasta: string;
+  /** El período todavía no terminó. */
+  provisional: boolean;
+}
+
+/** Renglón de la RPC `objetivos_historial`: un vendedor en una semana o un mes. */
+export type FilaHistorial = Omit<PuntajeVendedor, "detalle">;
+
+/** Respuesta (un renglón) de la RPC `objetivo_cambiar`. `rige_desde` nulo: no había cambios. */
+export interface CambioObjetivo {
+  objetivo_id: number;
+  rige_desde: string | null;
+}
+
+/** Renglón de la RPC `objetivos_cargar`: `motivo` explica por qué a ese vendedor no se le cargó. */
+export interface CargaObjetivo {
+  usuario_id: string;
+  objetivo_id: number | null;
+  motivo: string | null;
+}
+
+export const DIAS_SEMANA: readonly {
+  id: number;
+  name: string;
+  corto: string;
+}[] = [
+  { id: 1, name: "Lunes", corto: "Lun" },
+  { id: 2, name: "Martes", corto: "Mar" },
+  { id: 3, name: "Miércoles", corto: "Mié" },
+  { id: 4, name: "Jueves", corto: "Jue" },
+  { id: 5, name: "Viernes", corto: "Vie" },
+  { id: 6, name: "Sábado", corto: "Sáb" },
+  { id: 7, name: "Domingo", corto: "Dom" },
+];
+
+export const DIAS_POR_DEFECTO: readonly number[] = [1, 2, 3, 4, 5, 6];
+
+export const PESOS: readonly { id: number; name: string }[] = [
+  1, 2, 3, 4, 5,
+].map((peso) => ({ id: peso, name: String(peso) }));
+
+/** «Lunes a sábado», «Todos los días» o «Lun, mié, vie». */
+export const textoDias = (
+  dias: readonly number[] = DIAS_POR_DEFECTO,
+): string => {
+  const marcados = DIAS_SEMANA.filter((dia) => dias.includes(dia.id));
+  if (marcados.length === 0) return "Ningún día";
+  if (marcados.length === 7) return "Todos los días";
+  const primero = marcados[0];
+  const ultimo = marcados[marcados.length - 1];
+  if (marcados.length > 2 && ultimo.id - primero.id === marcados.length - 1) {
+    return `${primero.name} a ${ultimo.name.toLowerCase()}`;
+  }
+  return marcados
+    .map((dia, i) => (i === 0 ? dia.corto : dia.corto.toLowerCase()))
+    .join(", ");
+};
+
+export const estadoPuntaje = (puntaje: number | null): EstadoPuntaje | null => {
+  if (puntaje === null) return null;
+  if (puntaje >= 100) return "cumplio";
+  return puntaje >= 80 ? "casi" : "no_cumplio";
+};
+
+export const nombreEstadoPuntaje = (estado: EstadoPuntaje | null): string =>
+  estado === null
+    ? "Sin datos"
+    : { cumplio: "Cumplió", casi: "Casi", no_cumplio: "No cumplió" }[estado];
+
+/** Avance de una unidad, de 0 a 100: pasarse de la meta no suma. */
+export const avanceMeta = (logrado: number, meta: number): number =>
+  fraccionBarra(logrado, meta) * 100;
+
+/**
+ * Promedio ponderado del avance de cada meta, redondeado hacia abajo: 100 solo si cumplió todas.
+ * El margen compensa decimales cortados (igual que privado.objetivos_puntajes).
+ */
+export const calcularPuntaje = (
+  metas: readonly { avance: number; peso: number }[],
+): number | null => {
+  if (metas.length === 0) return null;
+  if (metas.every((m) => m.avance >= 100)) return 100;
+  const peso = metas.reduce((suma, m) => suma + m.peso, 0);
+  const total = metas.reduce((suma, m) => suma + m.avance * m.peso, 0);
+  return Math.min(99, Math.floor(total / peso + 1e-9));
+};
+
+/** Una versión de una meta, como está en la tabla. */
+export type VersionMeta = Pick<
+  Objetivo,
+  "id" | "tipo" | "periodo" | "meta" | "vigente_desde" | "vigente_hasta"
+> & { peso?: number; dias?: readonly number[]; activo?: boolean };
+
+/** Un día, una semana o un mes de una meta, recortado a su vigencia. */
+export interface UnidadMeta {
+  objetivo_id: number;
+  tipo: TipoObjetivo;
+  periodo: PeriodoObjetivo;
+  meta: number;
+  peso: number;
+  desde: string;
+  hasta: string;
+}
+
+/** Qué metas entran en cada vista: Día, solo diarias; Semana, diarias y semanales; Mes, las tres. */
+const PERIODOS_DE_LA_VISTA: Record<
+  PeriodoObjetivo,
+  readonly PeriodoObjetivo[]
+> = {
+  diario: ["diario"],
+  semanal: ["diario", "semanal"],
+  mensual: ["diario", "semanal", "mensual"],
+};
+
+/**
+ * Unidades que forman el puntaje del rango: las que TERMINAN dentro de él (una semana a caballo de
+ * dos meses es del mes en que cae su domingo) y ya empezaron. Una diaria cuenta solo en sus días. Si
+ * dos versiones tocan la misma unidad, manda la última y se mide todo lo que cubren.
+ */
+export const unidadesDelRango = (
+  vista: PeriodoObjetivo,
+  rango: { desde: string; hasta: string },
+  hoy: string,
+  versiones: readonly VersionMeta[],
+): UnidadMeta[] => {
+  const unidades: UnidadMeta[] = [];
+  for (const periodo of PERIODOS_DE_LA_VISTA[vista]) {
+    for (
+      let unidad = periodoCompleto(periodo, rango.desde);
+      unidad.desde <= rango.hasta;
+      unidad = periodoCompleto(periodo, moverPeriodo(periodo, unidad.desde, 1))
+    ) {
+      if (unidad.hasta < rango.desde || unidad.hasta > rango.hasta) continue;
+      const diaIso = aUtc(unidad.desde).getUTCDay() || 7;
+      const porTipo = new Map<TipoObjetivo, VersionMeta[]>();
+      for (const v of versiones) {
+        if (
+          v.periodo === periodo &&
+          v.activo !== false &&
+          v.vigente_desde <= unidad.hasta &&
+          (v.vigente_hasta === null || v.vigente_hasta >= unidad.desde) &&
+          (periodo !== "diario" ||
+            (v.dias ?? DIAS_POR_DEFECTO).includes(diaIso)) &&
+          periodoDe(periodo, unidad.desde, v).desde <= hoy
+        ) {
+          porTipo.set(v.tipo, [...(porTipo.get(v.tipo) ?? []), v]);
+        }
+      }
+      for (const [tipo, delTipo] of porTipo) {
+        const ordenadas = [...delTipo].sort((a, b) =>
+          a.vigente_desde.localeCompare(b.vigente_desde),
+        );
+        const ultima = ordenadas[ordenadas.length - 1];
+        unidades.push({
+          objetivo_id: ultima.id,
+          tipo,
+          periodo,
+          meta: ultima.meta,
+          peso: ultima.peso ?? 1,
+          desde: periodoDe(periodo, unidad.desde, ordenadas[0]).desde,
+          hasta: periodoDe(periodo, unidad.desde, ultima).hasta,
+        });
+      }
+    }
+  }
+  return unidades;
+};
+
+/**
+ * Puntaje de un vendedor a partir de sus unidades ya medidas. Un día o una semana en curso dentro de
+ * un rango mayor cuenta solo si ya se cumplió; el período que se está mirando entra con su avance
+ * parcial.
+ */
+export const resumirUnidades = (
+  vista: PeriodoObjetivo,
+  hoy: string,
+  unidades: readonly (UnidadMeta & { logrado: number })[],
+): ResultadoPuntaje => {
+  const grupos = new Map<string, (UnidadMeta & { logrado: number })[]>();
+  for (const u of unidades) {
+    if (u.periodo !== vista && u.hasta >= hoy && u.logrado < u.meta) continue;
+    const clave = `${u.periodo} ${u.tipo}`;
+    grupos.set(clave, [...(grupos.get(clave) ?? []), u]);
+  }
+  const metas = [...grupos.values()].map((grupo) => {
+    const ultima = grupo.reduce((a, b) => (b.desde > a.desde ? b : a));
+    const cumplidas = grupo.filter((u) => u.logrado >= u.meta).length;
+    return {
+      objetivo_id: ultima.objetivo_id,
+      tipo: ultima.tipo,
+      periodo: ultima.periodo,
+      peso: ultima.peso,
+      meta: ultima.meta,
+      logrado: grupo.reduce((suma, u) => suma + u.logrado, 0),
+      avance:
+        grupo.reduce((suma, u) => suma + avanceMeta(u.logrado, u.meta), 0) /
+        grupo.length,
+      cumplida: cumplidas === grupo.length,
+      unidades: grupo.length,
+      unidades_cumplidas: cumplidas,
+    };
+  });
+  const orden = PERIODOS_DE_LA_VISTA.mensual;
+  metas.sort(
+    (a, b) =>
+      orden.indexOf(a.periodo) - orden.indexOf(b.periodo) ||
+      a.tipo.localeCompare(b.tipo),
+  );
+  return {
+    puntaje: calcularPuntaje(metas),
+    metas: metas.length,
+    cumplidas: metas.filter((m) => m.cumplida).length,
+    // Como la base: el detalle se muestra con un decimal cortado, nunca redondeado hacia arriba
+    detalle: metas.map((m) => ({
+      ...m,
+      avance: Math.floor(m.avance * 10 + 1e-9) / 10,
+    })),
+  };
+};
+
+/**
+ * Puntaje del día, la semana o el mes que contiene `fecha`, para las metas de un vendedor.
+ * `logradoEn` mide lo hecho entre dos días (ambos inclusive).
+ */
+export const puntajeDelPeriodo = (
+  vista: PeriodoObjetivo,
+  fecha: string,
+  hoy: string,
+  versiones: readonly VersionMeta[],
+  logradoEn: (tipo: TipoObjetivo, desde: string, hasta: string) => number,
+): ResultadoPuntaje =>
+  resumirUnidades(
+    vista,
+    hoy,
+    unidadesDelRango(vista, periodoCompleto(vista, fecha), hoy, versiones).map(
+      (u) => ({ ...u, logrado: logradoEn(u.tipo, u.desde, u.hasta) }),
+    ),
+  );
+
+/** Primer día del período que está `pasos` antes (negativo) o después del que contiene la fecha. */
+export const moverPeriodo = (
+  periodo: PeriodoObjetivo,
+  fechaIso: string,
+  pasos: number,
+): string => {
+  const desde = aUtc(periodoCompleto(periodo, fechaIso).desde);
+  if (periodo === "mensual") {
+    return aIso(
+      new Date(
+        Date.UTC(desde.getUTCFullYear(), desde.getUTCMonth() + pasos, 1),
+      ),
+    );
+  }
+  return aIso(sumarDias(desde, pasos * (periodo === "semanal" ? 7 : 1)));
+};
+
+/** Ordena por puntaje (sin datos al final) y numera: los empates comparten posición (1, 1, 3). */
+export const tablaDePosiciones = <
+  T extends Pick<PuntajeVendedor, "puntaje" | "vendedor">,
+>(
+  filas: readonly T[],
+): (T & { posicion: number | null })[] => {
+  const ordenadas = [...filas].sort(
+    (a, b) =>
+      (b.puntaje ?? -1) - (a.puntaje ?? -1) ||
+      a.vendedor.localeCompare(b.vendedor, "es"),
+  );
+  return ordenadas.map((fila) => ({
+    ...fila,
+    posicion:
+      fila.puntaje === null
+        ? null
+        : ordenadas.findIndex((otra) => otra.puntaje === fila.puntaje) + 1,
+  }));
+};
+
+export interface Historial {
+  /** Columnas, de la más vieja a la actual. */
+  periodos: { desde: string; hasta: string; provisional: boolean }[];
+  /** Filas: `celdas` va en el mismo orden que `periodos`. */
+  vendedores: {
+    usuario_id: string;
+    vendedor: string;
+    celdas: FilaHistorial[];
+  }[];
+}
+
+/** La grilla de `objetivos_historial` (ya completa y ordenada) en filas y columnas. */
+export const armarHistorial = (filas: readonly FilaHistorial[]): Historial => {
+  const periodos = new Map<string, Historial["periodos"][number]>();
+  const vendedores = new Map<string, Historial["vendedores"][number]>();
+  for (const fila of filas) {
+    const { desde, hasta, provisional, usuario_id, vendedor } = fila;
+    periodos.set(desde, { desde, hasta, provisional });
+    const grupo = vendedores.get(usuario_id) ?? {
+      usuario_id,
+      vendedor,
+      celdas: [],
+    };
+    grupo.celdas.push(fila);
+    vendedores.set(usuario_id, grupo);
+  }
+  return {
+    periodos: [...periodos.values()].sort((a, b) =>
+      a.desde.localeCompare(b.desde),
+    ),
+    vendedores: [...vendedores.values()],
+  };
+};
+
+/**
+ * ¿El error es porque la base todavía no tiene una función o columna que pide la pantalla
+ * (migración sin aplicar)?
+ */
+export const faltaMigracion = (error: unknown): boolean => {
+  const { code, body } = (error ?? {}) as {
+    code?: string;
+    body?: { code?: string };
+  };
+  return ["PGRST202", "PGRST204", "42883", "42703"].includes(
+    body?.code ?? code ?? "",
+  );
 };

@@ -154,7 +154,7 @@ export const SelectorEtiquetas = ({
               >
                 <button
                   type="button"
-                  className="-mr-1 ml-0.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-3 -mr-1 ml-0.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onMouseDown={mantenerFoco}
                   onClick={() => quitar(etiqueta.id)}
                   aria-label={`Quitar la etiqueta ${etiqueta.nombre}`}
@@ -182,7 +182,7 @@ export const SelectorEtiquetas = ({
               aria-label={ariaLabel}
               aria-describedby={describedBy}
               aria-invalid={invalido}
-              className="h-7 min-w-24 flex-1 bg-transparent px-1 outline-none placeholder:text-muted-foreground"
+              className="h-7 pointer-coarse:h-10 min-w-24 flex-1 bg-transparent px-1 outline-none placeholder:text-muted-foreground"
             />
           </div>
         </PopoverAnchor>

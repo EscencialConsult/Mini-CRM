@@ -9,14 +9,44 @@
     <meta name="theme-color" content="#000000" />
     <meta name="google" content="notranslate" />
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="./favicon-192.png" />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="192x192"
+      href="./favicon-192.png"
+    />
     <link rel="shortcut icon" href="./favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="./appIcon/180.png" />
     <title>Dealflow</title>
   </head>
   <body>
-    <div id="root"></div>
-    <noscript>Necesitás habilitar JavaScript para usar esta aplicación.</noscript>
+    <div id="root">
+      <!-- Mientras baja la aplicación; React lo reemplaza al arrancar -->
+      <div role="status" aria-label="Cargando" class="arranque">
+        <img src="/src/assets/logo.webp" alt="" width="56" height="56" />
+      </div>
+    </div>
+    <style>
+      .arranque {
+        display: flex;
+        min-height: 100vh;
+        align-items: center;
+        justify-content: center;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .arranque img {
+          animation: arranque 1.4s linear infinite;
+        }
+      }
+      @keyframes arranque {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+    <noscript
+      >Necesitás habilitar JavaScript para usar esta aplicación.</noscript
+    >
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

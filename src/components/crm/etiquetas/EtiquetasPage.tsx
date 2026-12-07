@@ -3,12 +3,12 @@ import { useGetList } from "ra-core";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import type { Etiqueta } from "../domain/types";
 import { useCloseRecord, useRecordRoute } from "../shared/useRecordRoute";
 import { EtiquetaFila } from "./EtiquetaFila";
 import { EtiquetaFormDialog } from "./EtiquetaFormDialog";
+import { Cargando } from "../shared/Cargando";
 
 const Catalogo = () => {
   const { data, isPending, error, refetch } = useGetList<Etiqueta>(
@@ -20,17 +20,7 @@ const Catalogo = () => {
   );
 
   if (isPending) {
-    return (
-      <div
-        aria-busy="true"
-        aria-label="Cargando"
-        className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3"
-      >
-        {Array.from({ length: 6 }, (_, indice) => (
-          <Skeleton key={indice} className="h-16 rounded-lg" />
-        ))}
-      </div>
-    );
+    return <Cargando />;
   }
   if (error) {
     return (

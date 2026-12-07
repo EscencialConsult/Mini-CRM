@@ -23,7 +23,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import { plural } from "../domain/format";
@@ -55,6 +54,7 @@ import {
   type ResultadoEnvio,
   type Simulacion,
 } from "./useDifusiones";
+import { Cargando } from "../shared/Cargando";
 
 const PASOS = ["Plantilla", "Destinatarios", "Revisar y enviar"] as const;
 
@@ -401,7 +401,7 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
             <div className="space-y-2">
               <Label htmlFor="difusion-plantilla">Plantilla del mensaje</Label>
               {plantillas.isPending ? (
-                <Skeleton className="h-10 w-full" />
+                <Cargando compacto />
               ) : problemaDeConexion(plantillas.error) ? (
                 <EstadoConexion
                   problema={problemaDeConexion(plantillas.error)!}
@@ -451,7 +451,7 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
         {/* ------------------------------------------------------------ 2 */}
         {paso === 1 &&
           (cargandoEtiquetas ? (
-            <Skeleton className="h-40 w-full" />
+            <Cargando />
           ) : acepta === null ? (
             <div className="space-y-4">
               <Alert>
@@ -522,7 +522,7 @@ export const NuevaDifusionDialog = ({ onClose }: { onClose: () => void }) => {
         {/* ------------------------------------------------------------ 3 */}
         {paso === 2 && (
           <div className="space-y-4">
-            {revisando && <Skeleton className="h-32 w-full" />}
+            {revisando && <Cargando />}
             {errorRevision && (
               <Alert variant="destructive">
                 <AlertDescription className="flex flex-wrap items-center justify-between gap-3">

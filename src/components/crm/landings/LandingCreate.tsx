@@ -124,7 +124,7 @@ export const LandingCreate = () => {
       <div className="mx-auto mt-4 w-full max-w-5xl space-y-4">
         <Link
           to="/landings"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex pointer-coarse:min-h-10 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
           {translate("resources.landings.name", { smart_count: 2 })}

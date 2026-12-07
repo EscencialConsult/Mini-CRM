@@ -7,7 +7,6 @@ import { SaveButton } from "@/components/admin/form";
 import { SelectInput } from "@/components/admin/select-input";
 import { TextInput } from "@/components/admin/text-input";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 
 import { generarClave } from "../domain/claves";
 import { MODULOS_POR_DEFECTO, type Modulo } from "../domain/modulos";
@@ -28,6 +27,7 @@ import { useCrmDataProvider } from "../providers/dataProvider";
 import { RecordDialog } from "../shared/RecordDialog";
 import { useRefrescarDatos } from "../shared/useRefrescarDatos";
 import { ModulosInput } from "./ModulosInput";
+import { Cargando } from "../shared/Cargando";
 
 interface UsuarioFormDialogProps {
   /** Con id edita; sin id crea. */
@@ -187,10 +187,7 @@ export const UsuarioFormDialog = ({ id, onClose }: UsuarioFormDialogProps) => {
   if (editando && isPending) {
     return (
       <RecordDialog title="Cargando…" onClose={onClose} size="md">
-        <div className="space-y-3 p-6" aria-busy="true">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
+        <Cargando />
       </RecordDialog>
     );
   }

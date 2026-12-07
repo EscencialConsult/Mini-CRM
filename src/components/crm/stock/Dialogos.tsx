@@ -14,7 +14,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -30,6 +29,7 @@ import {
   type TipoMovimiento,
 } from "./logica";
 import { useMovimientos, useStockApi, type ProductoStock } from "./useStock";
+import { Cargando } from "../shared/Cargando";
 
 const mensajeDe = (causa: unknown, porDefecto: string) =>
   causa instanceof Error && causa.message ? causa.message : porDefecto;
@@ -382,7 +382,7 @@ export const HistorialDialog = ({
           </DialogDescription>
         </DialogHeader>
         {isPending ? (
-          <Skeleton className="h-32 w-full" />
+          <Cargando />
         ) : error ? (
           <Alert variant="destructive">
             <AlertDescription>

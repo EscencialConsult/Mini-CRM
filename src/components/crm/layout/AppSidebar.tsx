@@ -284,7 +284,7 @@ export const AppSidebar = () => {
                     asChild
                     isActive={activo}
                     tooltip={etiqueta}
-                    className="relative h-10 gap-3 px-3 text-[15px] font-medium before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-marca before:opacity-0 data-[active=true]:before:opacity-100 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:rounded-xl group-data-[collapsible=icon]:p-0! [&>svg]:size-5"
+                    className="relative h-9 gap-3 px-3 text-sm font-medium [transition:translate_.08s_ease-out,width_.2s_linear,height_.2s_linear,padding_.2s_linear] motion-reduce:transition-none hover:translate-x-[3px] data-[active=true]:translate-x-1 data-[active=true]:bg-primary data-[active=true]:font-semibold data-[active=true]:text-primary-foreground data-[active=true]:shadow-[0_3px_0_color-mix(in_oklab,var(--primary),black_32%)] data-[active=true]:hover:bg-primary data-[active=true]:hover:text-primary-foreground data-[active=true]:active:bg-primary data-[active=true]:active:text-primary-foreground pulsado:translate-y-[3px] pulsado:shadow-none! group-data-[collapsible=icon]:translate-x-0! group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:rounded-xl group-data-[collapsible=icon]:p-0! [&>svg]:size-5"
                   >
                     <Link to={to} aria-current={activo ? "page" : undefined}>
                       <Icono />
@@ -300,7 +300,7 @@ export const AppSidebar = () => {
                     </Link>
                   </SidebarMenuButton>
                   {!!aviso && (
-                    <SidebarMenuBadge className="rounded-full bg-destructive text-white">
+                    <SidebarMenuBadge className="rounded-full bg-destructive text-white! dark:text-background!">
                       {aviso}
                     </SidebarMenuBadge>
                   )}
@@ -346,7 +346,10 @@ export const AppSidebar = () => {
           </button>
         </SidebarHeader>
 
-        <SidebarContent className="gap-0" aria-label="Navegación principal">
+        <SidebarContent
+          className="gap-0 [scrollbar-width:thin]"
+          aria-label="Navegación principal"
+        >
           {renderGrupo(plataforma, "Plataforma", true)}
           {renderGrupo(principales, "Secciones")}
           {renderGrupo(administracion, "Administración")}

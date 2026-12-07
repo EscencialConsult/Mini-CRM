@@ -82,10 +82,19 @@ const columnas: ColumnaLista<Cuenta>[] = [
     etiquetaTarjeta: "Módulos",
     celda: (cuenta) =>
       cuenta.modulos.length ? (
-        // Con muchos módulos la lista se parte en líneas: si no, ensancha la tabla
-        // y empuja el panel de solicitudes (y su «Dar de alta») fuera de la pantalla
-        <span className="block max-w-md min-w-48 text-sm whitespace-normal">
-          {cuenta.modulos.map(nombreModulo).join(", ")}
+        // Los primeros y cuántos más: la lista entera hacía filas de tres renglones.
+        // Completa en el título y en la ficha de la cuenta
+        <span
+          className="block text-sm"
+          title={cuenta.modulos.map(nombreModulo).join(", ")}
+        >
+          {cuenta.modulos.slice(0, 3).map(nombreModulo).join(", ")}
+          {cuenta.modulos.length > 3 && (
+            <span className="text-muted-foreground">
+              {" "}
+              +{cuenta.modulos.length - 3}
+            </span>
+          )}
         </span>
       ) : (
         <span className="text-destructive">Ninguno</span>
@@ -174,9 +183,9 @@ export const CuentasPage = () => {
             {faltaEtiqueta && !error && (
               <div
                 role="note"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted px-4 py-3 text-sm"
+                className="flex flex-col items-start gap-3 rounded-lg border bg-muted px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
               >
-                <p className="min-w-0 flex-1">
+                <p className="min-w-0 sm:flex-1">
                   Falta la etiqueta «Solicitó prueba». Sin ella, los pedidos de
                   prueba que llegan por la landing no aparecen en esta pantalla.
                   Creala en Etiquetas con ese nombre y agregala en el
