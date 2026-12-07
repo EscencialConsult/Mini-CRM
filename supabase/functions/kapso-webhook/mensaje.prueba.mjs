@@ -1,7 +1,7 @@
 // Prueba de la lectura de entregas de Kapso. Corre con Node 24 (sin Deno):
 //   node supabase/functions/kapso-webhook/mensaje.prueba.mjs
 import assert from "node:assert/strict";
-import { agruparPorCliente, leerEntrega, pideBaja } from "./mensaje.ts";
+import { agruparPorCliente, leerEntrega, numeroDeLaEntrega, pideBaja } from "./mensaje.ts";
 
 const AHORA = Date.UTC(2026, 11, 1, 12, 0, 0);
 
@@ -110,6 +110,15 @@ const casos = [
   }],
   ["la fecha sale del epoch del mensaje", () => {
     assert.equal(leerEntrega("whatsapp.message.received", cuerpo(entrante()), AHORA).mensajes[0].fecha, "2025-12-01T12:00:00.000Z");
+  }],
+  ["el número de la entrega sale solo si todo es del mismo", () => {
+    assert.equal(numeroDeLaEntrega(JSON.stringify(entrante())), "111");
+    assert.equal(numeroDeLaEntrega(JSON.stringify({ conversation: { phone_number_id: "222" } })), "222");
+    assert.equal(numeroDeLaEntrega(JSON.stringify({ batch: true, data: [entrante(), entrante()] })), "111");
+    const mezcla = { batch: true, data: [entrante(), { ...entrante(), phone_number_id: "333" }] };
+    assert.equal(numeroDeLaEntrega(JSON.stringify(mezcla)), "");
+    assert.equal(numeroDeLaEntrega(JSON.stringify({ phone_number_id: "1=2" })), "");
+    assert.equal(numeroDeLaEntrega("no es json"), "");
   }],
 ];
 

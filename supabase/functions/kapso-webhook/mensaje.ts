@@ -73,6 +73,29 @@ const textoDelMensaje = (m: Record<string, unknown>): string => {
   return MARCAS_SIN_TEXTO[texto(m.type)] ?? "";
 };
 
+/** Una entrega trae un elemento, o varios en `data` cuando Kapso los agrupa. */
+const elementos = (raiz: Record<string, unknown>): Record<string, unknown>[] =>
+  raiz.batch === true && Array.isArray(raiz.data) ? raiz.data.map(objeto) : [raiz];
+
+const numeroDelElemento = (item: Record<string, unknown>): string =>
+  texto(item.phone_number_id) || texto(objeto(item.conversation).phone_number_id);
+
+/**
+ * El número de Kapso de una entrega, si todos sus elementos son del mismo. Sirve para elegir con qué secreto se
+ * verifica la firma, antes de confiar en nada más; vacío si no se sabe o si vienen mezclados.
+ */
+export const numeroDeLaEntrega = (cuerpo: string): string => {
+  let raiz: Record<string, unknown>;
+  try {
+    raiz = objeto(JSON.parse(cuerpo));
+  } catch {
+    return "";
+  }
+  const numeros = new Set(elementos(raiz).map(numeroDelElemento));
+  const [numero = ""] = numeros;
+  return numeros.size === 1 && /^\d+$/.test(numero) ? numero : "";
+};
+
 /**
  * Qué mensajes del cliente trae una entrega. `evento` es el header X-Webhook-Event.
  * Devuelve lista vacía (con el motivo) para todo lo que no sea un mensaje entrante.
@@ -90,11 +113,8 @@ export const leerEntrega = (evento: string, cuerpo: string, ahora: number): Lect
     return { mensajes: [], descartados: ["cuerpo que no es JSON"] };
   }
 
-  const items: Record<string, unknown>[] =
-    raiz.batch === true && Array.isArray(raiz.data) ? raiz.data.map(objeto) : [raiz];
-
   const mensajes: MensajeEntrante[] = [];
-  for (const item of items) {
+  for (const item of elementos(raiz)) {
     const m = objeto(item.message);
     const c = objeto(item.conversation);
     const kapso = objeto(m.kapso);
@@ -122,7 +142,7 @@ export const leerEntrega = (evento: string, cuerpo: string, ahora: number): Lect
     }
 
     const wamid = texto(m.id);
-    const phoneNumberId = texto(item.phone_number_id) || texto(c.phone_number_id);
+    const phoneNumberId = numeroDelElemento(item);
     if (!wamid || !phoneNumberId) {
       descartados.push("sin id de mensaje o sin phone_number_id");
       continue;

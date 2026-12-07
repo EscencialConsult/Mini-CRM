@@ -3,7 +3,8 @@
 //   OPTIONS → 200 (CORS)
 // Kapso no manda token de Supabase: se publica sin verificación de JWT y cada entrega se
 // autentica con la firma HMAC-SHA256 del cuerpo, calculada con el secreto `KAPSO_WEBHOOK_SECRET`.
-// Es UN solo secreto para todos los números: los webhooks de cada número se crean con el mismo.
+// Un número de OTRO proyecto de Kapso lleva clave y secreto propios, con su phone_number_id al final
+// (`KAPSO_API_KEY_<id>`, `KAPSO_WEBHOOK_SECRET_<id>`); sin ellos usa los generales.
 // Kapso exige un 200 en menos de 10 segundos (si no, reintenta a los 10 y a los 40 s). El registro del
 // mensaje (y la baja) se hace ANTES de responder: si la base falla se responde 500 y Kapso reintenta, en vez
 // de perder el mensaje. Cada llamada a la base tiene timeout y hay un tope total holgado bajo los 10 s. Solo
@@ -24,6 +25,7 @@
 // Secretos (se cargan con `npx supabase secrets set`; los valores NO se pegan en ningún chat):
 //   KAPSO_WEBHOOK_SECRET   obligatorio  secreto de firma del webhook
 //   KAPSO_API_KEY          para contestar (sin ella solo registra)
+//   KAPSO_API_KEY_<id>, KAPSO_WEBHOOK_SECRET_<id>   los de un número de otro proyecto (ver arriba)
 //   KAPSO_RESPUESTA_AUTOMATICA=no   apaga la respuesta automática (solo registra)
 //   KAPSO_MENSAJE_BIENVENIDA        texto de la respuesta automática por defecto (cuentas sin configuración propia)
 //   Cada empresa puede tener su propia respuesta, con horario, en `whatsapp_mensajes` (ver `respuesta.ts`):
@@ -37,7 +39,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { firmaValida } from "./firma.ts";
-import { leerEntrega, type MensajeEntrante } from "./mensaje.ts";
+import { leerEntrega, numeroDeLaEntrega, type MensajeEntrante } from "./mensaje.ts";
 import { codigoDeError, contestar, registrarEntrega, type Registro, type ResultadoRegistro } from "./procesar.ts";
 
 const corsHeaders = {
@@ -203,9 +205,13 @@ const configuracionDeRespuesta = async (cuentaId: number): Promise<unknown> => {
   }
 };
 
+/** El secreto o la clave propios del número (`NOMBRE_<phone_number_id>`); si no tiene, el general. */
+const delNumero = (nombre: string, phoneNumberId: string): string =>
+  (/^\d+$/.test(phoneNumberId) ? Deno.env.get(`${nombre}_${phoneNumberId}`) : "") || Deno.env.get(nombre) || "";
+
 /** Contesta por la API de Kapso. Un solo reintento si hay un envío en curso (409) o tope por minuto (429). */
 const enviarTexto = async (phoneNumberId: string, telefono: string, texto: string): Promise<boolean> => {
-  const apiKey = Deno.env.get("KAPSO_API_KEY");
+  const apiKey = delNumero("KAPSO_API_KEY", phoneNumberId);
   if (!apiKey) {
     console.warn("kapso-webhook.sin_api_key: se registra el mensaje pero no se contesta");
     return false;
@@ -294,19 +300,19 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return responder("ok", 200);
   if (req.method !== "POST") return responder("method not allowed", 405);
 
-  const secreto = Deno.env.get("KAPSO_WEBHOOK_SECRET") ?? "";
-  if (!secreto) {
-    // Falta configurar el secreto: no se puede autenticar a nadie. Kapso va a reintentar.
-    console.error("kapso-webhook.sin_secreto: falta KAPSO_WEBHOOK_SECRET");
-    return responder("server misconfigured", 500);
-  }
-
   // Un cuerpo enorme sin autenticar solo consume memoria: los webhooks de Kapso pesan unos pocos KB
   const largo = Number(req.headers.get("content-length") ?? 0);
   if (largo > 1_000_000) return responder("payload too large", 413);
 
   // La firma se calcula sobre los bytes crudos: se leen UNA vez y no se re-serializan.
   const crudo = new Uint8Array(await req.arrayBuffer());
+  const cuerpo = new TextDecoder().decode(crudo);
+  const secreto = delNumero("KAPSO_WEBHOOK_SECRET", numeroDeLaEntrega(cuerpo));
+  if (!secreto) {
+    // Falta configurar el secreto: no se puede autenticar a nadie. Kapso va a reintentar.
+    console.error("kapso-webhook.sin_secreto: falta KAPSO_WEBHOOK_SECRET");
+    return responder("server misconfigured", 500);
+  }
   const firma = req.headers.get("X-Webhook-Signature");
   if (!(await firmaValida(crudo, firma, secreto))) {
     console.warn("kapso-webhook.firma_invalida", { conFirma: !!firma });
@@ -319,7 +325,9 @@ Deno.serve(async (req) => {
 
   let resultado: ResultadoRegistro;
   try {
-    const { mensajes, descartados } = leerEntrega(evento, new TextDecoder().decode(crudo), Date.now());
+    const { mensajes: leidos, descartados } = leerEntrega(evento, cuerpo, Date.now());
+    // En un lote con números mezclados, la firma general no alcanza para un número que tiene secreto propio
+    const mensajes = leidos.filter((m) => delNumero("KAPSO_WEBHOOK_SECRET", m.phoneNumberId) === secreto);
     if (!mensajes.length) {
       // Estados (sent, delivered, read, failed) y conversaciones llegan siempre: no es un error
       console.log("kapso-webhook.ignorado", { evento, version, motivos: descartados.slice(0, 3) });

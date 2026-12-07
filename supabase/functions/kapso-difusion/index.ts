@@ -22,6 +22,7 @@
 //
 // Secretos:
 //   KAPSO_API_KEY            obligatorio (el mismo de kapso-webhook; no va en el chat ni en archivos)
+//   KAPSO_API_KEY_<phone_number_id>   la de un número que está en otro proyecto de Kapso
 //   KAPSO_PLATFORM_URL       opcional, por defecto https://api.kapso.ai/platform/v1
 //   KAPSO_API_URL            opcional, por defecto https://api.kapso.ai/meta/whatsapp/v24.0 (plantillas; el mismo que usa kapso-webhook)
 //   KAPSO_DIFUSION_MAX       opcional, tope de destinatarios por envío (por defecto 50)
@@ -163,9 +164,18 @@ const exigirUsuarioConDifusiones = async (req: Request): Promise<Actor> => {
 
 // ---- Kapso ------------------------------------------------------------------------------------
 
-/** `platform`: broadcasts y números (…/platform/v1). `meta`: plantillas y mensajes (…/meta/whatsapp/v24.0). */
-const kapso = async (metodo: string, ruta: string, cuerpo?: unknown, api: "platform" | "meta" = "platform") => {
-  const apiKey = Deno.env.get("KAPSO_API_KEY");
+/**
+ * `platform`: broadcasts y números (…/platform/v1). `meta`: plantillas y mensajes (…/meta/whatsapp/v24.0).
+ * `numero` es el phone_number_id: si es de otro proyecto de Kapso tiene su clave en `KAPSO_API_KEY_<id>`.
+ */
+const kapso = async (
+  numero: string,
+  metodo: string,
+  ruta: string,
+  cuerpo?: unknown,
+  api: "platform" | "meta" = "platform",
+) => {
+  const apiKey = (/^\d+$/.test(numero) ? Deno.env.get(`KAPSO_API_KEY_${numero}`) : "") || Deno.env.get("KAPSO_API_KEY");
   if (!apiKey) throw new HttpError(503, "Falta configurar KAPSO_API_KEY en el servidor", "kapso_not_configured");
   const base = (
     api === "platform"
@@ -281,13 +291,29 @@ const numeroDeLaCuenta = async (cuentaId: number, numeroId: unknown) => {
 const difusionDeLaCuenta = async (cuentaId: number, id: unknown) => {
   const { data } = await admin
     .from("difusiones")
-    .select("id, cuenta_id, kapso_broadcast_id, estado, terminada_en")
+    .select("id, cuenta_id, kapso_broadcast_id, estado, terminada_en, whatsapp_numero_id")
     .eq("id", Number(id))
     .eq("cuenta_id", cuentaId)
-    .maybeSingle<{ id: number; cuenta_id: number; kapso_broadcast_id: string; estado: string; terminada_en: string | null }>();
+    .maybeSingle<{
+      id: number;
+      cuenta_id: number;
+      kapso_broadcast_id: string;
+      estado: string;
+      terminada_en: string | null;
+      whatsapp_numero_id: number | null;
+    }>();
   // De otra cuenta se trata como inexistente
   if (!data) throw new HttpError(404, "Difusión no encontrada", "not_found");
-  return data;
+  // El número con el que se mandó (aunque ya esté desvinculado) decide con qué clave se le pregunta a Kapso
+  const { data: usado, error } = await admin
+    .from("whatsapp_numeros")
+    .select("kapso_numero_id")
+    .eq("id", data.whatsapp_numero_id ?? 0)
+    .eq("cuenta_id", cuentaId)
+    .maybeSingle<{ kapso_numero_id: string | null }>();
+  // Si no se pudo leer no se adivina la clave: con la de otro proyecto Kapso contestaría un error engañoso
+  if (error) throw new HttpError(500, "No se pudo leer el número de WhatsApp", "number_failed");
+  return { ...data, numero: usado?.kapso_numero_id ?? "" };
 };
 
 // ---- Ritmo de envío ---------------------------------------------------------------------------
@@ -365,7 +391,7 @@ const liberarTurno = async (clave: string) => {
  * solo si Meta informa `paging.next` (hasta 5 páginas de 100); sin eso, hasta 100 plantillas.
  */
 const plantillasDelNumero = async (kapsoNumeroId: string): Promise<PlantillaResumen[]> => {
-  const ficha = await kapso("GET", `/whatsapp/phone_numbers/${encodeURIComponent(kapsoNumeroId)}`);
+  const ficha = await kapso(kapsoNumeroId, "GET", `/whatsapp/phone_numbers/${encodeURIComponent(kapsoNumeroId)}`);
   const waba = (ficha.data as { business_account_id?: string | null } | undefined)?.business_account_id;
   if (!waba) throw new HttpError(409, "Kapso no informa la cuenta de WhatsApp Business de ese número", "no_waba");
 
@@ -373,7 +399,7 @@ const plantillasDelNumero = async (kapsoNumeroId: string): Promise<PlantillaResu
   let despues = "";
   for (let pagina = 0; pagina < 5; pagina++) {
     const consulta = `?status=APPROVED&limit=100${despues ? `&after=${encodeURIComponent(despues)}` : ""}`;
-    const r = await kapso("GET", `/${encodeURIComponent(waba)}/message_templates${consulta}`, undefined, "meta");
+    const r = await kapso(kapsoNumeroId, "GET", `/${encodeURIComponent(waba)}/message_templates${consulta}`, undefined, "meta");
     const datos = Array.isArray(r.data) ? r.data : [];
     for (const cruda of datos) {
       const resumen = resumirPlantilla(cruda);
@@ -524,7 +550,7 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
   let registrada = false;
   try {
     // 1) Broadcast en borrador (todavía no se manda nada)
-    const creada = await kapso("POST", "/whatsapp/broadcasts", {
+    const creada = await kapso(numero.kapso_numero_id, "POST", "/whatsapp/broadcasts", {
       whatsapp_broadcast: { name: nombre, phone_number_id: numero.kapso_numero_id, whatsapp_template_id: plantilla.id },
     }).catch((e: unknown) => {
       // Un borrador sin enviar no manda nada por sí solo: si no figura en el historial, se puede reintentar
@@ -575,7 +601,7 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
       const erroresKapso: string[] = [];
       for (let i = 0; i < destinatarios.length; i += 1000) {
         const lote = destinatarios.slice(i, i + 1000);
-        const r = await kapso("POST", `/whatsapp/broadcasts/${broadcastId}/recipients`, {
+        const r = await kapso(numero.kapso_numero_id, "POST", `/whatsapp/broadcasts/${broadcastId}/recipients`, {
           whatsapp_broadcast: {
             recipients: lote.map(({ phone_number, components }) => (components.length ? { phone_number, components } : { phone_number })),
           },
@@ -605,7 +631,7 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
 
       // 4) Recién ahora se dispara
       try {
-        await kapso("POST", `/whatsapp/broadcasts/${broadcastId}/send`);
+        await kapso(numero.kapso_numero_id, "POST", `/whatsapp/broadcasts/${broadcastId}/send`);
       } catch (e) {
         if (e instanceof HttpError && esResultadoIncierto(e.code)) {
           // Kapso pudo haber empezado a enviar: queda «enviando» (el seguimiento consulta el estado real) y no se reintenta solo
@@ -648,7 +674,7 @@ const enviar = async (actor: Actor, body: Record<string, unknown>) => {
 
 const estado = async (actor: Actor, body: Record<string, unknown>) => {
   const dif = await difusionDeLaCuenta(actor.cuenta_id, body.id);
-  const r = await kapso("GET", `/whatsapp/broadcasts/${dif.kapso_broadcast_id}`);
+  const r = await kapso(dif.numero, "GET", `/whatsapp/broadcasts/${dif.kapso_broadcast_id}`);
   const d = (r.data ?? {}) as Record<string, unknown>;
   const metricas = {
     estado_kapso: d.status,
@@ -676,7 +702,9 @@ const detener = async (actor: Actor, body: Record<string, unknown>) => {
   const dif = await difusionDeLaCuenta(actor.cuenta_id, body.id);
   let r: Record<string, unknown>;
   try {
-    r = await kapso("PATCH", `/whatsapp/broadcasts/${dif.kapso_broadcast_id}`, { whatsapp_broadcast: { status: "stopped" } });
+    r = await kapso(dif.numero, "PATCH", `/whatsapp/broadcasts/${dif.kapso_broadcast_id}`, {
+      whatsapp_broadcast: { status: "stopped" },
+    });
   } catch (e) {
     // 422 al detener = la difusión ya terminó (completa, fallida o detenida antes). Se trae su estado real para
     // dejar la fila al día, y se avisa eso en vez del mensaje genérico de datos rechazados
