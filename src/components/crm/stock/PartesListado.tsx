@@ -17,7 +17,7 @@ import type { ProductoStock } from "./useStock";
 /** Color del relleno de la barra según el estado (los mismos tonos que el Pill). */
 const RELLENO: Record<EstadoStock, string> = {
   ok: "bg-success",
-  bajo: "bg-warning",
+  bajo: "bg-rating",
   sin_stock: "bg-destructive",
   sin_control: "bg-muted-foreground",
 };

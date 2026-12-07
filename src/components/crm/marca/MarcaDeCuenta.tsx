@@ -19,6 +19,15 @@ export const MarcaDeCuenta = () => {
   const conMarca = !!cuenta && (!!color || !!logo);
   const nombre = cuenta?.nombre;
 
+  // El logo propio lo usa también la pantalla de carga (shared/Cargando)
+  useEffect(() => {
+    if (!logo) return;
+    document.documentElement.dataset.logoCuenta = logo;
+    return () => {
+      delete document.documentElement.dataset.logoCuenta;
+    };
+  }, [logo]);
+
   // Pestaña del navegador: «El Turquito · CRM» y su logo como ícono
   useEffect(() => {
     if (!conMarca || !nombre) return;

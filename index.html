@@ -18,6 +18,31 @@
     <link rel="shortcut icon" href="./favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="./appIcon/180.png" />
     <title>Dealflow</title>
+    <script>
+      // Antes de pintar: sin destello claro al abrir en modo oscuro
+      try {
+        var tema = JSON.parse(
+          localStorage.getItem("RaStoreMiniCRM.theme") || '"system"',
+        );
+        if (tema === "system") {
+          tema = matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        }
+        document.documentElement.classList.add(
+          tema === "dark" ? "dark" : "light",
+        );
+      } catch (e) {}
+    </script>
+    <style>
+      html {
+        background: #f6f4fa;
+      }
+      html.dark {
+        color-scheme: dark;
+        background: #15121d;
+      }
+    </style>
   </head>
   <body>
     <div id="root">

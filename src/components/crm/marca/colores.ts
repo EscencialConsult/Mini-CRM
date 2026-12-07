@@ -146,6 +146,14 @@ const neutrosDeMarca = (color: Hex) => {
     deOklch(l, c < 0.03 ? 0 : croma, h);
   return {
     claro: {
+      // La tinta también toma el tono: si no, queda el violeta de Dealflow
+      "--foreground": n(0.23, 0.012),
+      "--card-foreground": n(0.23, 0.012),
+      "--popover-foreground": n(0.23, 0.012),
+      "--secondary-foreground": n(0.23, 0.012),
+      "--accent-foreground": n(0.23, 0.012),
+      "--sidebar-foreground": n(0.28, 0.014),
+      "--sidebar-accent-foreground": n(0.23, 0.012),
       "--background": n(0.975, 0.004),
       "--secondary": n(0.955, 0.006),
       "--muted": n(0.962, 0.005),
@@ -161,6 +169,16 @@ const neutrosDeMarca = (color: Hex) => {
       "--etiqueta-gris": n(0.5, 0.015),
     },
     oscuro: {
+      "--foreground": n(0.96, 0.004),
+      "--card-foreground": n(0.96, 0.004),
+      "--popover-foreground": n(0.96, 0.004),
+      "--secondary-foreground": n(0.96, 0.004),
+      "--accent-foreground": n(0.96, 0.004),
+      "--sidebar-foreground": n(0.92, 0.006),
+      "--sidebar-accent-foreground": n(0.96, 0.004),
+      "--border": n(0.34, 0.01),
+      "--input": n(0.38, 0.012),
+      "--sidebar-border": n(0.27, 0.008),
       "--background": n(0.2, 0.006),
       "--card": n(0.25, 0.008),
       "--popover": n(0.25, 0.008),

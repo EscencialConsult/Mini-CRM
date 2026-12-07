@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { useStore } from "ra-core";
 
 import { ThemeProviderContext, type Theme } from "./theme-context";
@@ -22,22 +22,21 @@ export function ThemeProvider({
 }: ThemeProviderProps) {
   const [theme, setTheme] = useStore<Theme>(storageKey, defaultTheme);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = window.document.documentElement;
+    const nuevo =
+      theme !== "system"
+        ? theme
+        : window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+    if (root.classList.contains(nuevo)) return;
 
+    // Sin transiciones mientras cambia: lo que tiene color animado llegaba tarde
+    root.classList.add("cambiando-tema");
     root.classList.remove("light", "dark");
-
-    if (theme === "system") {
-      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)")
-        .matches
-        ? "dark"
-        : "light";
-
-      root.classList.add(systemTheme);
-      return;
-    }
-
-    root.classList.add(theme);
+    root.classList.add(nuevo);
+    window.setTimeout(() => root.classList.remove("cambiando-tema"), 80);
   }, [theme]);
 
   const value = {

@@ -73,41 +73,41 @@
 }
 
 /*
-  Paleta: #000000 · #1a181d · #fefeff · #e17bd7 (rosa) · #6b1e13 (burdeos)
-          #e4c76a (dorado) · #a4a8c0 · #c6c9d7 (lavandas)
-  Claro: base #fefeff, texto #1a181d. El rosa de marca se oscurece (primary) para
-  que el texto/enlaces cumplan contraste sobre fondo claro.
-  Oscuro: base #1a181d, barra lateral #000000, acento rosa #e17bd7.
+  Paleta: rosa de marca sobre neutros violáceos, en los dos modos.
+  Claro: fondo lavanda muy suave, tarjetas y menú blancos, tinta violeta oscura.
+  Oscuro: índigo profundo en tres niveles (menú, fondo, tarjetas), sin negro puro.
+  El rosa se oscurece en claro (primary) para que el texto cumpla contraste.
 */
 :root {
+  color-scheme: light;
   --radius: 0.5rem;
   /* Degradé de marca, tomado del isotipo: turquesa → lavanda → rosa */
   --marca-1: #63e2e2;
   --marca-2: #b99bdc;
   --marca-3: #e46fd0;
-  --background: oklch(0.972 0.005 285);
-  --foreground: #1a181d;
+  --background: oklch(0.975 0.008 305);
+  --foreground: oklch(0.23 0.03 295);
   --card: oklch(1 0 0);
-  --card-foreground: #1a181d;
+  --card-foreground: oklch(0.23 0.03 295);
   --popover: oklch(1 0 0);
-  --popover-foreground: #1a181d;
-  --primary: oklch(0.52 0.19 331);
-  --primary-foreground: #fefeff;
-  --secondary: oklch(0.95 0.008 276);
-  --secondary-foreground: #1a181d;
-  --muted: oklch(0.96 0.006 276);
-  --muted-foreground: oklch(0.49 0.035 278);
-  --accent: oklch(0.94 0.006 285);
-  --accent-foreground: #1a181d;
-  --destructive: #6b1e13;
-  --border: oklch(0.9 0.012 276);
-  --input: oklch(0.88 0.014 276);
-  --ring: #e17bd7;
-  --rating: #e4c76a;
+  --popover-foreground: oklch(0.23 0.03 295);
+  --primary: oklch(0.53 0.21 336);
+  --primary-foreground: #ffffff;
+  --secondary: oklch(0.95 0.016 305);
+  --secondary-foreground: oklch(0.23 0.03 295);
+  --muted: oklch(0.958 0.012 305);
+  --muted-foreground: oklch(0.49 0.04 292);
+  --accent: oklch(0.945 0.024 320);
+  --accent-foreground: oklch(0.23 0.03 295);
+  --destructive: oklch(0.52 0.19 20);
+  --border: oklch(0.912 0.018 305);
+  --input: oklch(0.882 0.022 305);
+  --ring: oklch(0.68 0.19 336);
+  --rating: oklch(0.8 0.145 80);
   --whatsapp: oklch(0.6 0.16 150);
-  --success: oklch(0.5 0.14 150);
-  --warning: #e4c76a;
-  --warning-foreground: oklch(0.4 0.08 92);
+  --success: oklch(0.5 0.12 162);
+  --warning: oklch(0.93 0.075 88);
+  --warning-foreground: oklch(0.47 0.105 62);
   --viz-1: oklch(0.62 0.19 331);
   /* Etiquetas de clientes: texto y punto; el fondo es el mismo color al 15% */
   --etiqueta-gris: oklch(0.5 0.03 278);
@@ -125,14 +125,14 @@
   --chart-3: #a4a8c0;
   --chart-4: #6b1e13;
   --chart-5: #c6c9d7;
-  --sidebar: oklch(0.97 0.006 280);
-  --sidebar-foreground: #1a181d;
-  --sidebar-primary: oklch(0.52 0.19 331);
-  --sidebar-primary-foreground: #fefeff;
-  --sidebar-accent: oklch(0.93 0.006 285);
-  --sidebar-accent-foreground: #1a181d;
-  --sidebar-border: oklch(0.9 0.012 276);
-  --sidebar-ring: #e17bd7;
+  --sidebar: oklch(0.995 0.003 305);
+  --sidebar-foreground: oklch(0.28 0.035 295);
+  --sidebar-primary: oklch(0.53 0.21 336);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: oklch(0.95 0.024 320);
+  --sidebar-accent-foreground: oklch(0.23 0.03 295);
+  --sidebar-border: oklch(0.915 0.016 305);
+  --sidebar-ring: oklch(0.68 0.19 336);
   --avatar-0: oklch(0.85 0.08 240);
   --avatar-1: oklch(0.88 0.1 340);
   --avatar-2: oklch(0.85 0.07 180);
@@ -146,29 +146,30 @@
 }
 
 .dark {
-  --background: #1a181d;
-  --foreground: #fefeff;
-  --card: oklch(0.25 0.012 304);
-  --card-foreground: #fefeff;
-  --popover: oklch(0.25 0.012 304);
-  --popover-foreground: #fefeff;
-  --primary: #e17bd7;
-  --primary-foreground: #000000;
-  --secondary: oklch(0.3 0.015 300);
-  --secondary-foreground: #fefeff;
-  --muted: oklch(0.28 0.012 304);
-  --muted-foreground: #a4a8c0;
-  --accent: oklch(0.31 0.012 304);
-  --accent-foreground: #fefeff;
-  --destructive: oklch(0.7 0.17 28);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: #e17bd7;
-  --rating: #e4c76a;
+  color-scheme: dark;
+  --background: oklch(0.19 0.022 295);
+  --foreground: oklch(0.96 0.008 300);
+  --card: oklch(0.232 0.027 295);
+  --card-foreground: oklch(0.96 0.008 300);
+  --popover: oklch(0.25 0.03 295);
+  --popover-foreground: oklch(0.96 0.008 300);
+  --primary: oklch(0.74 0.17 336);
+  --primary-foreground: oklch(0.17 0.04 320);
+  --secondary: oklch(0.285 0.032 295);
+  --secondary-foreground: oklch(0.96 0.008 300);
+  --muted: oklch(0.265 0.028 295);
+  --muted-foreground: oklch(0.735 0.038 292);
+  --accent: oklch(0.31 0.045 305);
+  --accent-foreground: oklch(0.96 0.008 300);
+  --destructive: oklch(0.72 0.16 20);
+  --border: oklch(0.86 0.05 295 / 13%);
+  --input: oklch(0.86 0.05 295 / 18%);
+  --ring: oklch(0.74 0.17 336);
+  --rating: oklch(0.83 0.13 84);
   --whatsapp: oklch(0.72 0.16 150);
-  --success: oklch(0.7 0.15 150);
-  --warning: oklch(0.45 0.07 92);
-  --warning-foreground: #e4c76a;
+  --success: oklch(0.76 0.14 162);
+  --warning: oklch(0.38 0.07 75);
+  --warning-foreground: oklch(0.85 0.115 85);
   --viz-1: #e17bd7;
   --etiqueta-gris: oklch(0.75 0.03 278);
   --etiqueta-rojo: oklch(0.74 0.15 25);
@@ -185,14 +186,14 @@
   --chart-3: #a4a8c0;
   --chart-4: oklch(0.6 0.14 31);
   --chart-5: #c6c9d7;
-  --sidebar: #000000;
-  --sidebar-foreground: #fefeff;
-  --sidebar-primary: #e17bd7;
-  --sidebar-primary-foreground: #000000;
-  --sidebar-accent: oklch(0.24 0.01 304);
-  --sidebar-accent-foreground: #fefeff;
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: #e17bd7;
+  --sidebar: oklch(0.158 0.022 295);
+  --sidebar-foreground: oklch(0.92 0.012 300);
+  --sidebar-primary: oklch(0.74 0.17 336);
+  --sidebar-primary-foreground: oklch(0.17 0.04 320);
+  --sidebar-accent: oklch(0.25 0.034 300);
+  --sidebar-accent-foreground: oklch(0.96 0.008 300);
+  --sidebar-border: oklch(0.86 0.05 295 / 11%);
+  --sidebar-ring: oklch(0.74 0.17 336);
   --avatar-0: oklch(0.35 0.12 240);
   --avatar-1: oklch(0.38 0.14 340);
   --avatar-2: oklch(0.35 0.11 180);
@@ -422,4 +423,12 @@ h3,
 body:has([data-arrastrando]),
 body:has([data-arrastrando]) * {
   cursor: none !important;
+}
+
+/* Al cambiar de claro a oscuro todo cambia a la vez (theme-provider) */
+.cambiando-tema,
+.cambiando-tema *,
+.cambiando-tema *::before,
+.cambiando-tema *::after {
+  transition: none !important;
 }
