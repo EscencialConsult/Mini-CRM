@@ -20,6 +20,7 @@ import { useCloseRecord, useRecordRoute } from "../shared/useRecordRoute";
 import { useUsuarios } from "../shared/useUsuarios";
 import { valorObjetivo } from "./formatoObjetivos";
 import { HistorialPuntaje } from "./HistorialPuntaje";
+import { MaquetaPuntaje } from "./MaquetaPuntaje";
 import { ObjetivoFormDialog } from "./ObjetivoFormDialog";
 import { ResultadosPuntaje } from "./ResultadosPuntaje";
 
@@ -33,7 +34,6 @@ const vigencia = (objetivo: Objetivo): string =>
     ? `Del ${formatFecha(objetivo.vigente_desde)} al ${formatFecha(objetivo.vigente_hasta)}`
     : `Desde el ${formatFecha(objetivo.vigente_desde)}`;
 
-/** «Por día · lunes a sábado», «Por semana». */
 const cadaCuanto = (objetivo: Objetivo): string => {
   const nombre = nombrePeriodoObjetivo(objetivo.periodo);
   return objetivo.periodo === "diario" && objetivo.dias
@@ -51,7 +51,8 @@ const EstadoObjetivo = ({ objetivo }: { objetivo: Objetivo }) => {
   return <Pill tono="exito">Vigente</Pill>;
 };
 
-const columnas = (esAdmin: boolean): ColumnaLista<Objetivo>[] => [
+/** Columnas que aparecen en la vista de "Metas" (lista de objetivos). */
+const columnasMetas = (esAdmin: boolean): ColumnaLista<Objetivo>[] => [
   ...(esAdmin
     ? [
         {
@@ -83,7 +84,6 @@ const columnas = (esAdmin: boolean): ColumnaLista<Objetivo>[] => [
     encabezado: "Cada cuánto",
     orden: "periodo",
     etiquetaTarjeta: "Cada cuánto",
-    // En las tarjetas del móvil el valor se corta: estos dos pueden bajar de renglón
     celda: (objetivo) => (
       <span className="whitespace-normal">{cadaCuanto(objetivo)}</span>
     ),
@@ -113,17 +113,25 @@ const columnas = (esAdmin: boolean): ColumnaLista<Objetivo>[] => [
   },
 ];
 
-type Pestana = "resultados" | "historial" | "metas";
+type Pestana = "resultados" | "maqueta" | "historial" | "metas";
 
 const PESTANAS: readonly { id: Pestana; etiqueta: string }[] = [
   { id: "resultados", etiqueta: "Resultados" },
+  { id: "maqueta", etiqueta: "Maqueta" },
   { id: "historial", etiqueta: "Historial" },
   { id: "metas", etiqueta: "Metas" },
 ];
 
 /**
- * Objetivos por vendedor en tres pestañas: resultados del período, historial y metas cargadas. El
- * administrador ve al equipo y carga o cambia metas (panel lateral); el vendedor ve solo lo suyo.
+ * Objetivos por vendedor en cuatro pestañas: resultados del período (lista o maqueta),
+ * historial y metas cargadas. El administrador ve al equipo y carga o cambia metas
+ * (panel lateral); el vendedor ve solo lo suyo.
+ *
+ * Guía de uso:
+ * - "Resultados": ver el puntaje numérico y estadísticas del período.
+ * - "Maqueta": ver una representación 3D tipo videojuego del avance (cada piso = 10 pts).
+ * - "Historial": ver las mediciones anteriores y evolución.
+ * - "Metas": listado completo para administrar (cargar/editar metas).
  */
 export const ObjetivosPage = () => {
   const ruta = useRecordRoute("objetivos");
@@ -159,22 +167,38 @@ export const ObjetivosPage = () => {
       >
         <TabsList className="h-11 w-full sm:w-fit">
           {PESTANAS.map((opcion) => (
-            <TabsTrigger key={opcion.id} value={opcion.id} className="px-4">
+            <TabsTrigger
+              key={opcion.id}
+              value={opcion.id}
+              className="px-2 sm:px-4"
+            >
               {opcion.etiqueta}
             </TabsTrigger>
           ))}
         </TabsList>
+
+        {/* Pestaña: Resultados - puntaje numérico y estadísticas */}
         <TabsContent value="resultados">
           <ResultadosPuntaje esAdmin={esAdmin} />
         </TabsContent>
+
+        {/* Pestaña: Maqueta - representación 3D tipo videojuego */}
+        {/* Muestra edificios isométricos: cada piso son 10 puntos. */}
+        <TabsContent value="maqueta">
+          <MaquetaPuntaje esAdmin={esAdmin} />
+        </TabsContent>
+
+        {/* Pestaña: Historial - mediciones anteriores y evolución */}
         <TabsContent value="historial">
           <HistorialPuntaje />
         </TabsContent>
+
+        {/* Pestaña: Metas - listado para administrar cargas y ediciones */}
         <TabsContent value="metas">
           <CrmList<Objetivo>
             resource="objetivos"
             sort={{ field: "creado_en", order: "DESC" }}
-            columnas={columnas(esAdmin)}
+            columnas={columnasMetas(esAdmin)}
             tituloFila={(objetivo) =>
               `${nombreTipoObjetivo(objetivo.tipo)} · ${nombrePeriodoObjetivo(objetivo.periodo).toLowerCase()}`
             }

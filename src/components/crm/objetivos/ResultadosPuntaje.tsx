@@ -53,7 +53,7 @@ const textoMeta = (meta: MetaPuntaje): string => {
   return `Cumplió ${formatNumero(meta.unidades_cumplidas)} de ${plural(meta.unidades, singular, pluralTexto)} · meta ${objetivo} por ${singular} · ${logrado} en total`;
 };
 
-const DetalleMetas = ({ fila }: { fila: PuntajeVendedor }) => (
+export const DetalleMetas = ({ fila }: { fila: PuntajeVendedor }) => (
   <ul className="divide-y">
     {fila.detalle.map((meta) => {
       const nombre = `${nombreTipoObjetivo(meta.tipo)} · ${nombrePeriodoObjetivo(meta.periodo).toLowerCase()}`;

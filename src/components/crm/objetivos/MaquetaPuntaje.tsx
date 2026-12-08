@@ -13,6 +13,7 @@ import {
 } from "../domain/objetivos";
 import { hoyArgentina } from "../domain/ultimaCompra";
 import { Cargando } from "../shared/Cargando";
+import { Button } from "@/components/ui/button";
 import { Edificio } from "./Edificio";
 import { textoCumplidas } from "./formatoObjetivos";
 import { AvisoPuntaje, PillPuntaje } from "./Puntaje";
@@ -50,14 +51,15 @@ const lotesPropios = (fila: PuntajeVendedor | undefined): Lote[] =>
 
 /**
  * El puntaje como maqueta: el administrador ve un edificio por vendedor, en orden de posición; el
- * vendedor, uno por cada meta suya. Los números aparecen recién al tocar un edificio.
+ * vendedor, uno por cada meta suya. Los números aparecen al tocar un edificio.
  *
  * Mejoras:
  * - Tooltips con el puntaje al pasar el mouse.
- * - Mejor manejo de estados pending/error.
+ * - Mejor manejo de estados (pending/error).
  * - Indicador de período en el texto descriptivo.
  * - Optimización para móvil.
  * - Mejoras de accesibilidad.
+ * - Mensajes claros cuando no hay datos.
  */
 export const MaquetaPuntaje = ({ esAdmin }: { esAdmin: boolean }) => {
   const [periodo, setPeriodo] = useStore<PeriodoObjetivo>(
@@ -86,6 +88,30 @@ export const MaquetaPuntaje = ({ esAdmin }: { esAdmin: boolean }) => {
     );
   }
 
+  // Si no hay lotes de datos, mostramos un mensaje en lugar de la lista vacía
+  if (lotes.length === 0) {
+    return (
+      <div className="p-6 text-center text-muted-foreground">
+        <p className="text-lg font-medium">
+          {esAdmin
+            ? "Aún no hay objetivos cargados para este período."
+            : "Aún no tenés objetivos asignados en este período."}
+        </p>
+        {esAdmin && (
+          <p className="mt-2 text-sm">
+            <Button
+              asChild
+              onClick={() => setPeriodo("semanal")}
+              className="min-h-10 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+            >
+              <i className="ph ph-plus-circle mr-2 size-4" aria-hidden />
+              Cargar primer objetivo
+            </Button>
+        </p>)}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <SelectorPeriodo
@@ -101,14 +127,6 @@ export const MaquetaPuntaje = ({ esAdmin }: { esAdmin: boolean }) => {
         <AvisoPuntaje
           texto="No se pudo cargar el puntaje."
           onRetry={() => void refetch()}
-        />
-      ) : lotes.length === 0 ? (
-        <AvisoPuntaje
-          texto={
-            esAdmin
-              ? "No hay metas que cuenten en este período. Cargá una con «Nuevo objetivo»."
-              : "No tenés metas que cuenten en este período."
-          }
         />
       ) : (
         <>
@@ -139,7 +157,7 @@ export const MaquetaPuntaje = ({ esAdmin }: { esAdmin: boolean }) => {
                     aria-label={
                       marcado && hoveredLote === lote
                         ? `Desseleccionar ${lote.titulo}`
-                        : `Ver detalle de ${lote.titulo}, ${lote.avance ?? 0} puntos`
+                        : `Ver detalle de ${lote.titulo}: ${lote.avance ?? 0} puntos`
                     }
                   >
                     <Edificio
