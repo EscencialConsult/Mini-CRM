@@ -54,7 +54,7 @@ export const LoginPage = ({ redirectTo }: { redirectTo?: string }) => {
             <Wordmark className="text-5xl" />
           </div>
           <div>
-            <p className="text-4xl font-semibold leading-[1.1] tracking-tight">
+            <p className="font-titulo text-4xl font-semibold leading-[1.1] tracking-tight">
               Cada contacto es una venta en camino.
             </p>
             <p className="mt-4 text-base text-muted-foreground">
@@ -84,7 +84,7 @@ export const LoginPage = ({ redirectTo }: { redirectTo?: string }) => {
               source="email"
               type="email"
               autoComplete="email"
-              inputClassName="h-11 rounded-md bg-background px-3.5"
+              inputClassName="h-11 px-3.5"
               validate={validarEmailObligatorio}
             />
             <div className="grid gap-2 [&>[data-slot=form-item]]:contents [&_[data-slot=form-label]]:row-start-1 [&_[data-slot=form-control]]:col-start-1 [&_[data-slot=form-control]]:row-start-2 [&_[data-slot=form-control]]:pr-12">
@@ -93,12 +93,12 @@ export const LoginPage = ({ redirectTo }: { redirectTo?: string }) => {
                 source="password"
                 type={verClave ? "text" : "password"}
                 autoComplete="current-password"
-                inputClassName="h-11 rounded-md bg-background px-3.5"
+                inputClassName="h-11 px-3.5"
                 validate={validarObligatorio}
               />
               <button
                 type="button"
-                className="col-start-1 row-start-2 mr-0.5 flex size-10 items-center self-center justify-self-end justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="col-start-1 row-start-2 mr-0.5 flex size-10 items-center self-center justify-self-end justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => setVerClave((visible) => !visible)}
                 aria-label={
                   verClave ? "Ocultar contraseña" : "Mostrar contraseña"
@@ -114,7 +114,7 @@ export const LoginPage = ({ redirectTo }: { redirectTo?: string }) => {
             </div>
             <Button
               type="submit"
-              className="h-11 w-full bg-marca text-base font-semibold text-black marca-desliza! transition-[background-position] duration-700 ease-in-out"
+              className="h-11 w-full text-base font-semibold"
               loading={enviando}
             >
               Ingresar

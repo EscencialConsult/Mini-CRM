@@ -113,7 +113,6 @@ const HEXAGONOS: Hexagono[] = [
 const NODOS: Nodo[] = [
   { cx: 205, cy: 462, r: 11 },
   { cx: 112, cy: 566, r: 9 },
-  { cx: 310, cy: 655, r: 7 },
   { cx: 468, cy: 690, r: 6 },
   { cx: 262, cy: 828, r: 5 },
   { cx: 1440, cy: 165, r: 8 },

@@ -149,7 +149,10 @@ const Contenido = ({ onClose }: { onClose: () => void }) => {
                 creado_desde={
                   cliente.landing_nombre
                     ? `la landing «${cliente.landing_nombre}»`
-                    : null
+                    : // Sin autor: entró solo, por su canal (un mensaje de WhatsApp)
+                      !cliente.creado_por
+                      ? cliente.canal_nombre
+                      : null
                 }
               />
             }

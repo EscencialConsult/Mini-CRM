@@ -9,9 +9,39 @@ const crmMessages = {
     auth: {
       sign_in_error: "Correo o contraseña incorrectos",
       auth_check_error: "Iniciá sesión para continuar",
+      email: "Correo electrónico",
     },
     notification: {
       http_error: "Error de comunicación con el servidor",
+      offline: "Sin conexión: no se pudieron cargar los datos",
+    },
+    // Lo que el paquete en español no trae (se veía el código o el texto en inglés)
+    action: {
+      reset: "Restablecer",
+      search_columns: "Buscar columnas",
+      select_all_button: "Seleccionar todo",
+    },
+    page: {
+      access_denied: "Sin acceso",
+      authentication_error: "No pudimos verificar tu sesión",
+    },
+    message: {
+      access_denied: "No tenés permiso para ver esta pantalla.",
+      authentication_error: "Volvé a ingresar para continuar.",
+      select_all_limit_reached:
+        "Son demasiados: se seleccionaron solo los primeros %{max}.",
+      placeholder_data_warning: "Sin conexión: los datos pueden estar viejos.",
+    },
+    navigation: {
+      clear_filters: "Quitar filtros",
+      no_filtered_results: "No hay resultados con estos filtros.",
+    },
+    validation: { unique: "Ya existe" },
+    guesser: {
+      empty: {
+        title: "No hay datos para mostrar",
+        message: "Revisá la conexión.",
+      },
     },
   },
   resources: {
