@@ -600,7 +600,7 @@ declare
     'ventas_reporte', 'armar_lineas', 'normalizar_busqueda', 'clientes_marcar_acepta_whatsapp', 'stock_configurar', 'stock_registrar', 'stock_cargar', 'stock_resumen_general',
     'stock_recontar', 'whatsapp_mensajes_leer', 'whatsapp_mensajes_guardar', 'cuenta_marca_guardar',
     'objetivos_avance', 'objetivos_puntaje', 'objetivos_historial', 'objetivos_cargar', 'objetivo_cambiar',
-    'objetivo_dar_de_baja'
+    'objetivo_dar_de_baja', 'whatsapp_bandejas', 'whatsapp_bandejas_cargadas', 'whatsapp_bandeja_guardar'
   ];
 begin
   for f in
@@ -3825,6 +3825,130 @@ begin
   end;
 end $$;
 reset role;
+
+-- ----------------------------------------------------------------------------
+-- Bandeja de chats de WhatsApp (20261208110000): el link es una credencial
+-- ----------------------------------------------------------------------------
+do $$
+declare
+  a bigint; b bigint; n_a bigint;
+  u_p uuid := gen_random_uuid(); u_a uuid := gen_random_uuid(); u_v uuid := gen_random_uuid();
+  u_b uuid := gen_random_uuid();
+begin
+  insert into public.cuentas (nombre) values ('Bandeja A') returning id into a;
+  insert into public.cuentas (nombre) values ('Bandeja B') returning id into b;
+  insert into auth.users (id, aud, role, email) values
+    (u_p, 'authenticated', 'authenticated', 'bandeja-p@prueba.invalid'),
+    (u_a, 'authenticated', 'authenticated', 'bandeja-a@prueba.invalid'),
+    (u_v, 'authenticated', 'authenticated', 'bandeja-v@prueba.invalid'),
+    (u_b, 'authenticated', 'authenticated', 'bandeja-b@prueba.invalid');
+  insert into public.usuarios (id, nombre, apellido, email, rol, cuenta_id, modulos, plataforma) values
+    (u_p, 'Plata', 'Forma', 'bandeja-p@prueba.invalid', 'administrador', b, '{}', true),
+    (u_a, 'Admin', 'A', 'bandeja-a@prueba.invalid', 'administrador', a, '{}', false),
+    (u_v, 'Vend', 'A', 'bandeja-v@prueba.invalid', 'vendedor', a, '{clientes}', false),
+    (u_b, 'Admin', 'B', 'bandeja-b@prueba.invalid', 'administrador', b, '{}', false);
+  insert into public.whatsapp_numeros (cuenta_id, kapso_numero_id, numero, activo, webhook_secreto)
+    values (a, '990000000000001', '+54 9 11 0000-0001', true, 'secreto-de-prueba') returning id into n_a;
+  perform set_config('t.ba', a::text, true);    perform set_config('t.bn', n_a::text, true);
+  perform set_config('t.bp', u_p::text, true);  perform set_config('t.bua', u_a::text, true);
+  perform set_config('t.bv', u_v::text, true);  perform set_config('t.bub', u_b::text, true);
+end $$;
+
+-- La plataforma carga el link de otra cuenta, pero no lo puede leer
+select set_config('request.jwt.claim.sub', current_setting('t.bp'), true);
+set local role authenticated;
+do $$
+declare
+  n bigint := current_setting('t.bn')::bigint;
+  a bigint := current_setting('t.ba')::bigint;
+  malo text;
+begin
+  foreach malo in array array[
+    'https://otro.example/embed/abcdefgh123', 'javascript:alert(1)', 'http://inbox.kapso.ai/embed/abcdefgh123',
+    'https://inbox.kapso.ai.otro.example/embed/abcdefgh123', 'https://inbox.kapso.ai/embed/../abc def'
+  ] loop
+    begin
+      perform public.whatsapp_bandeja_guardar(n, malo);
+      raise exception 'FALLO: se aceptó el link %', malo;
+    exception when invalid_parameter_value then null;
+    end;
+  end loop;
+  perform public.whatsapp_bandeja_guardar(n, '  https://inbox.kapso.ai/embed/token_de_prueba-1?mode=dark  ');
+  if public.whatsapp_bandejas_cargadas(a) <> array[n] then
+    raise exception 'FALLO: la plataforma no ve la bandeja cargada';
+  end if;
+  if public.whatsapp_bandejas() <> '[]'::jsonb then
+    raise exception 'FALLO: la plataforma recibió una bandeja de otra cuenta';
+  end if;
+end $$;
+reset role;
+
+-- El administrador de la cuenta la recibe; no la cambia ni lee la columna
+select set_config('request.jwt.claim.sub', current_setting('t.bua'), true);
+set local role authenticated;
+do $$
+begin
+  if public.whatsapp_bandejas() -> 0 ->> 'url' <> 'https://inbox.kapso.ai/embed/token_de_prueba-1' then
+    raise exception 'FALLO: el administrador no recibe su bandeja';
+  end if;
+  begin
+    perform public.whatsapp_bandeja_guardar(current_setting('t.bn')::bigint, '');
+    raise exception 'FALLO: un administrador de cuenta cambió la bandeja';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.whatsapp_bandejas_cargadas(current_setting('t.ba')::bigint);
+    raise exception 'FALLO: un administrador de cuenta consultó como plataforma';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform bandeja_url from public.whatsapp_numeros;
+    raise exception 'FALLO: authenticated lee la columna bandeja_url';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- Ni un vendedor de la cuenta ni el administrador de otra
+select set_config('request.jwt.claim.sub', current_setting('t.bv'), true);
+set local role authenticated;
+do $$
+begin
+  if public.whatsapp_bandejas() <> '[]'::jsonb then raise exception 'FALLO: un vendedor recibió la bandeja'; end if;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', current_setting('t.bub'), true);
+set local role authenticated;
+do $$
+begin
+  if public.whatsapp_bandejas() <> '[]'::jsonb then raise exception 'FALLO: otra cuenta recibió la bandeja'; end if;
+end $$;
+reset role;
+
+-- Cuenta suspendida o número desvinculado: no hay chats
+update public.cuentas set activa = false where id = current_setting('t.ba')::bigint;
+select set_config('request.jwt.claim.sub', current_setting('t.bua'), true);
+set local role authenticated;
+do $$
+begin
+  if public.whatsapp_bandejas() <> '[]'::jsonb then raise exception 'FALLO: cuenta suspendida con chats'; end if;
+end $$;
+reset role;
+update public.cuentas set activa = true where id = current_setting('t.ba')::bigint;
+update public.whatsapp_numeros set activo = false where id = current_setting('t.bn')::bigint;
+select set_config('request.jwt.claim.sub', current_setting('t.bua'), true);
+set local role authenticated;
+do $$
+begin
+  if public.whatsapp_bandejas() <> '[]'::jsonb then raise exception 'FALLO: número desvinculado con chats'; end if;
+end $$;
+reset role;
+do $$
+begin
+  if exists (select 1 from public.auditoria where cambios::text like '%token_de_prueba%') then
+    raise exception 'FALLO: el link quedó en la auditoría';
+  end if;
+end $$;
 
 select 'aislamiento_ok' as resultado;
 

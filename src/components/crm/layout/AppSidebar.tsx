@@ -33,11 +33,13 @@ import {
   useModulos,
 } from "../providers/authProvider";
 import { useConteoSolicitudes } from "../cuentas/useSolicitudes";
+import { useBandejas } from "../whatsapp/bandeja";
 import { useConteoParaReponer } from "../stock/useStockPorProducto";
 import {
   IconoActividades,
   IconoAuditoria,
   IconoCanales,
+  IconoChats,
   IconoClientes,
   IconoCuentas,
   IconoEtiquetas,
@@ -101,6 +103,7 @@ export const AppSidebar = () => {
   const esPlataforma = useEsPlataforma();
   const solicitudesPendientes = useConteoSolicitudes(esPlataforma);
   const paraReponer = useConteoParaReponer(tiene("stock"));
+  const hayChats = !!useBandejas().data?.length;
   const visible = (item: ItemNavegacion) =>
     item.soloPlataforma
       ? esPlataforma
@@ -126,6 +129,16 @@ export const AppSidebar = () => {
         Icono: IconoClientes,
         activo: estaEn("/clientes"),
       },
+      ...(hayChats
+        ? [
+            {
+              to: "/chats",
+              etiqueta: "Chats",
+              Icono: IconoChats,
+              activo: estaEn("/chats"),
+            },
+          ]
+        : []),
       {
         modulo: "oportunidades",
         to: "/oportunidades",

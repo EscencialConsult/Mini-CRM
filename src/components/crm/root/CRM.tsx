@@ -53,6 +53,11 @@ const WhatsappMensajesPage = lazy(() =>
     default: modulo.WhatsappMensajesPage,
   })),
 );
+const ChatsPage = lazy(() =>
+  import("../whatsapp/ChatsPage").then((modulo) => ({
+    default: modulo.ChatsPage,
+  })),
+);
 const StockPage = lazy(() =>
   import("../stock/StockPage").then((modulo) => ({
     default: modulo.StockPage,
@@ -121,6 +126,7 @@ const Stock = conAcceso("stock", StockPage);
 const Objetivos = conAcceso("objetivos", ObjetivosPage);
 const Whatsapp = conAcceso("whatsapp", WhatsappMensajesPage);
 const Difusiones = conAcceso("difusiones", DifusionesPage);
+const Chats = conAcceso("chats", ChatsPage);
 const Auditoria = conAcceso("auditoria", AuditoriaPage);
 
 const dataProvider = getDataProvider();
@@ -204,6 +210,7 @@ export const CRM = () => (
       edit={Objetivos}
     />
     <Resource name="whatsapp" list={Whatsapp} />
+    <Resource name="chats" list={Chats} />
     <Resource name="difusiones" list={Difusiones} />
     <Resource name="auditoria" list={Auditoria} show={Auditoria} />
   </Admin>

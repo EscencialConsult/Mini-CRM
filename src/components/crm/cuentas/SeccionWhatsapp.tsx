@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useNotify, useRecordContext, useRefresh } from "ra-core";
 import { useState } from "react";
 
@@ -8,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import type { Cuenta } from "../domain/types";
 import { useCrmDataProvider } from "../providers/dataProvider";
 import { Pill } from "../shared/badges";
+import { BandejaWhatsapp } from "./BandejaWhatsapp";
 import { limpiarIdNumero, validarVinculo } from "./whatsappNumeros";
 
 const mensajeDe = (error: unknown): string =>
@@ -26,6 +28,14 @@ export const SeccionWhatsapp = () => {
   const [visible, setVisible] = useState("");
   const [trabajando, setTrabajando] = useState(false);
   const [confirmando, setConfirmando] = useState<number | null>(null);
+  const bandejas = useQuery({
+    queryKey: ["cuentas", "bandejas", cuenta?.id],
+    queryFn: () =>
+      dataProvider.rpc<number[]>("whatsapp_bandejas_cargadas", {
+        p_cuenta_id: cuenta?.id,
+      }),
+    enabled: !!cuenta,
+  });
 
   if (!cuenta) return null;
   const numeros = cuenta.whatsapp_numeros ?? [];
@@ -125,6 +135,15 @@ export const SeccionWhatsapp = () => {
                   </Button>
                 )}
               </div>
+              {bandejas.data && (
+                <div className="w-full">
+                  <BandejaWhatsapp
+                    numeroId={n.id}
+                    cargada={bandejas.data.includes(n.id)}
+                    onCambio={() => bandejas.refetch()}
+                  />
+                </div>
+              )}
             </li>
           ))}
         </ul>

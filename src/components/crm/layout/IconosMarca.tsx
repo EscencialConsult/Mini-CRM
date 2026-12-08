@@ -115,6 +115,13 @@ export const IconoWhatsapp = crear(
   </>,
 );
 
+export const IconoChats = crear(
+  <>
+    <path d="M4 15.5V6a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 16 6v5a1.5 1.5 0 0 1-1.5 1.5H7.5L4 15.5Z" />
+    <path d="M19 9h.5A1.5 1.5 0 0 1 21 10.5V20l-3.5-3h-7A1.5 1.5 0 0 1 9 15.5" />
+  </>,
+);
+
 export const IconoCuentas = crear(
   <>
     <path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h7A1.5 1.5 0 0 1 15 5.5V20" />

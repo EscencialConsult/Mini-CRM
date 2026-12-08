@@ -139,6 +139,6 @@ export const PedidoList = () => (
       `Pedido #${pedido.id} · ${pedido.cliente_nombre ?? ""}`
     }
     hrefDe={(pedido) => `/pedidos/${pedido.id}`}
-    vacio="Todavía no hay pedidos. Llegan solos desde WhatsApp y las landings con carrito, o cargá uno con “Nuevo pedido”."
+    vacio="Todavía no hay pedidos. Llegan solos desde las landings con carrito, o cargá uno con “Nuevo pedido”."
   />
 );
