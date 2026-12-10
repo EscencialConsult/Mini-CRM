@@ -1,5 +1,7 @@
+import { Plus } from "lucide-react";
 import { useStore } from "ra-core";
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 
 import { cn } from "@/lib/utils";
 
@@ -88,30 +90,6 @@ export const MaquetaPuntaje = ({ esAdmin }: { esAdmin: boolean }) => {
     );
   }
 
-  // Si no hay lotes de datos, mostramos un mensaje en lugar de la lista vacía
-  if (lotes.length === 0) {
-    return (
-      <div className="p-6 text-center text-muted-foreground">
-        <p className="text-lg font-medium">
-          {esAdmin
-            ? "Aún no hay objetivos cargados para este período."
-            : "Aún no tenés objetivos asignados en este período."}
-        </p>
-        {esAdmin && (
-          <p className="mt-2 text-sm">
-            <Button
-              asChild
-              onClick={() => setPeriodo("semanal")}
-              className="min-h-10 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-            >
-              <i className="ph ph-plus-circle mr-2 size-4" aria-hidden />
-              Cargar primer objetivo
-            </Button>
-        </p>)}
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-3">
       <SelectorPeriodo
@@ -128,6 +106,22 @@ export const MaquetaPuntaje = ({ esAdmin }: { esAdmin: boolean }) => {
           texto="No se pudo cargar el puntaje."
           onRetry={() => void refetch()}
         />
+      ) : lotes.length === 0 ? (
+        <div className="p-6 text-center text-muted-foreground">
+          <p className="text-lg font-medium">
+            {esAdmin
+              ? "Aún no hay objetivos cargados para este período."
+              : "Aún no tenés objetivos asignados en este período."}
+          </p>
+          {esAdmin && (
+            <Button asChild className="mt-3 min-h-10">
+              <Link to="/objetivos/create">
+                <Plus />
+                Cargar primer objetivo
+              </Link>
+            </Button>
+          )}
+        </div>
       ) : (
         <>
           <p className="text-sm text-pretty text-muted-foreground">
@@ -156,7 +150,7 @@ export const MaquetaPuntaje = ({ esAdmin }: { esAdmin: boolean }) => {
                     className="flex h-full w-full flex-col items-center rounded-lg pb-2 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
                     aria-label={
                       marcado && hoveredLote === lote
-                        ? `Desseleccionar ${lote.titulo}`
+                        ? `Deseleccionar ${lote.titulo}`
                         : `Ver detalle de ${lote.titulo}: ${lote.avance ?? 0} puntos`
                     }
                   >
@@ -190,7 +184,9 @@ export const MaquetaPuntaje = ({ esAdmin }: { esAdmin: boolean }) => {
             >
               <p className="font-medium">{hoveredLote.titulo}</p>
               <p className="mt-1">{hoveredLote.avance ?? 0} puntos</p>
-              <p className="text-xs opacity-80">{periodo ?? "período actual"}</p>
+              <p className="text-xs opacity-80">
+                {periodo ?? "período actual"}
+              </p>
             </div>
           )}
 
