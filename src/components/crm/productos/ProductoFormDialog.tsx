@@ -12,7 +12,17 @@ import { GuardarCon } from "../shared/RecordForm";
 import { RecordFormDialog } from "../shared/RecordFormDialog";
 import { useRefrescarProductos } from "./useProductos";
 
-const aNulo = (valor: string): string | null => valor.trim() || null;
+// Mientras se escribe, solo el vacío pasa a null: recortar en cada tecla se comería el espacio que se está por
+// escribir entre dos palabras (y el salto de línea). El recorte se hace una vez, al guardar (`recortarTextos`).
+const textoONulo = (valor: string): string | null =>
+  valor.trim() ? valor : null;
+const recortarTextos = (datos: Record<string, unknown>) => ({
+  ...datos,
+  descripcion:
+    typeof datos.descripcion === "string"
+      ? datos.descripcion.trim() || null
+      : datos.descripcion,
+});
 
 // Los códigos se recortan en la base (trigger: espacios afuera, vacío = null). Acá solo el vacío pasa a null:
 // recortar en cada tecla se comería el espacio que se está por escribir en medio de un código.
@@ -70,6 +80,7 @@ export const ProductoFormDialog = ({
       mensajeGuardado="Producto guardado"
       defaultValues={{ precio: 0, activo: true, etiquetas: [] }}
       size="md"
+      transform={recortarTextos}
       onClose={onClose}
       onSaved={alTerminar}
       acciones={(producto) =>
@@ -141,7 +152,7 @@ export const ProductoFormDialog = ({
         label="Descripción"
         multiline
         rows={3}
-        parse={aNulo}
+        parse={textoONulo}
       />
     </RecordFormDialog>
   );
