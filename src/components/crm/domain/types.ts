@@ -176,6 +176,8 @@ export interface Etiqueta extends RaRecord<number> {
   creado_por: string | null;
   // Vista etiquetas_resumen
   clientes?: number;
+  /** Cuántos productos la llevan */
+  productos?: number;
   creado_por_nombre?: string | null;
 }
 
@@ -190,6 +192,8 @@ export interface Producto extends RaRecord<number>, Autoria {
   codigo_barras?: string | null;
   /** Código propio (SKU, artículo). */
   codigo?: string | null;
+  /** Ids de sus etiquetas (hasta 10): quien lo pide por una landing o WhatsApp las recibe en su ficha. */
+  etiquetas?: number[];
   // Vista productos_resumen
   oportunidades?: number;
   pedidos?: number;

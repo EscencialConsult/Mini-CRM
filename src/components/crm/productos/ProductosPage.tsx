@@ -5,6 +5,8 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 
 import { formatMoneda, formatNumero } from "../domain/format";
+import { EtiquetasCliente } from "../etiquetas/EtiquetaChip";
+import { useEtiquetas } from "../etiquetas/useEtiquetas";
 import type { Producto } from "../domain/types";
 import { useEsAdministrador } from "../providers/authProvider";
 import { Pill } from "../shared/badges";
@@ -58,6 +60,17 @@ const columnas: ColumnaLista<Producto>[] = [
     alinear: "derecha",
     etiquetaTarjeta: "Precio de lista",
     celda: (producto) => formatMoneda(producto.precio),
+  },
+  {
+    id: "etiquetas",
+    encabezado: "Etiquetas",
+    etiquetaTarjeta: "Etiquetas",
+    celda: (producto) =>
+      producto.etiquetas?.length ? (
+        <EtiquetasCliente ids={producto.etiquetas} maximo={2} />
+      ) : (
+        <span className="text-muted-foreground">Sin etiquetas</span>
+      ),
   },
   {
     id: "activo",
@@ -114,6 +127,11 @@ export const ProductosPage = () => {
   const [importando, setImportando] = useState(false);
   // Con el módulo Stock, el catálogo muestra cuánto hay de cada producto
   const { habilitado: conStock } = useStockPorProducto();
+  const { etiquetas } = useEtiquetas();
+  const opcionesEtiqueta = etiquetas.map((etiqueta) => ({
+    id: String(etiqueta.id),
+    name: etiqueta.nombre,
+  }));
   const columnasVisibles: ColumnaLista<Producto>[] = conStock
     ? [
         ...columnas.slice(0, 3),
@@ -134,14 +152,25 @@ export const ProductosPage = () => {
         resource="productos"
         titulo="Productos"
         sort={{ field: "nombre", order: "ASC" }}
-        buscar="Buscar por nombre, descripción o código"
+        buscar="Buscar por nombre, descripción, código o etiqueta"
         filtros={
-          <FilterSelect
-            source="activo"
-            etiqueta="Estado"
-            opciones={ESTADOS_PRODUCTO}
-            convertir={(id) => id === "true"}
-          />
+          <>
+            <FilterSelect
+              source="activo"
+              etiqueta="Estado"
+              opciones={ESTADOS_PRODUCTO}
+              convertir={(id) => id === "true"}
+            />
+            {opcionesEtiqueta.length > 0 && (
+              <FilterSelect
+                source="etiquetas"
+                etiqueta="Etiqueta"
+                opciones={opcionesEtiqueta}
+                todas="Todas"
+                convertir={Number}
+              />
+            )}
+          </>
         }
         acciones={
           <>

@@ -24,12 +24,15 @@ import { useCrmDataProvider } from "../../providers/dataProvider";
 import { useModulos } from "../../providers/authProvider";
 import { useRefrescarDatos } from "../../shared/useRefrescarDatos";
 import {
+  cargarCatalogoEtiquetas,
   cargarExistentes,
   cargarProductos,
   type Progreso,
   type ResultadoCarga,
 } from "./cargarProductos";
+import { ReglasCarga } from "./ReglasCarga";
 import {
+  agruparMotivos,
   analizar,
   decodificar,
   filasNoCargadas,
@@ -37,15 +40,12 @@ import {
   interpretarArchivo,
   leerCsv,
   leerNumero,
-  MAXIMO_FILAS,
-  NOMBRE_MAXIMO,
   PRECIO_BAJO,
+  TAMANO_MAXIMO,
   UMBRAL_PRECIOS_BAJOS,
   type Interpretacion,
   type ProductoExistente,
 } from "./interpretar";
-
-const TAMANO_MAXIMO = 3 * 1024 * 1024;
 
 const PLANTILLA = aCsv([
   [
@@ -56,6 +56,7 @@ const PLANTILLA = aCsv([
     "Vigencia",
     "Stock",
     "Mínimo",
+    "Etiquetas",
   ],
   [
     "000123",
@@ -65,8 +66,18 @@ const PLANTILLA = aCsv([
     "15/11/2026",
     "24",
     "6",
+    "Almacén | Oferta",
   ],
-  ["000124", "Azúcar 1 kg", "7790009876543", "1890", "02/12/2026", "", ""],
+  [
+    "000124",
+    "Azúcar 1 kg",
+    "7790009876543",
+    "1890",
+    "02/12/2026",
+    "",
+    "",
+    "Almacén",
+  ],
 ]);
 
 type Paso = "inicio" | "revision" | "cargando" | "listo";
@@ -75,6 +86,7 @@ const FASES: Record<Progreso["fase"], string> = {
   crear: "Creando productos",
   actualizar: "Actualizando precios",
   stock: "Cargando el stock",
+  etiquetas: "Etiquetando productos",
 };
 
 const Cifra = ({
@@ -156,6 +168,12 @@ export const ImportarProductosDialog = ({
   const [desde, setDesde] = useState(() => hace(12));
   const [minimoTexto, setMinimoTexto] = useState("");
   const [conStock, setConStock] = useState(true);
+  const [catalogoEtiquetas, setCatalogoEtiquetas] = useState<
+    Map<string, number>
+  >(new Map());
+  const [usarEtiquetas, setUsarEtiquetas] = useState(true);
+  const [crearEtiquetas, setCrearEtiquetas] = useState(true);
+  const [etiquetarExistentes, setEtiquetarExistentes] = useState(true);
 
   const [progreso, setProgreso] = useState<Progreso | null>(null);
   const [resultado, setResultado] = useState<ResultadoCarga | null>(null);
@@ -172,6 +190,10 @@ export const ImportarProductosDialog = ({
             actualizarPrecios,
             desde: lectura.conVigencia && filtrarFecha && desde ? desde : null,
             precioMinimo: minimoInvalido ? null : precioMinimo,
+            usarEtiquetas: lectura.conEtiquetas && usarEtiquetas,
+            etiquetasCatalogo: catalogoEtiquetas,
+            crearEtiquetas,
+            etiquetarExistentes,
           })
         : null,
     [
@@ -182,6 +204,10 @@ export const ImportarProductosDialog = ({
       desde,
       precioMinimo,
       minimoInvalido,
+      usarEtiquetas,
+      catalogoEtiquetas,
+      crearEtiquetas,
+      etiquetarExistentes,
     ],
   );
 
@@ -189,7 +215,9 @@ export const ImportarProductosDialog = ({
     if (!seleccion) return;
     setError(null);
     if (seleccion.size > TAMANO_MAXIMO) {
-      setError("El archivo pesa demasiado (máximo 3 MB). Partilo en varios.");
+      setError(
+        `El archivo pesa demasiado (máximo ${formatNumero(TAMANO_MAXIMO / (1024 * 1024))} MB). Partilo en varios.`,
+      );
       return;
     }
     setLeyendo(true);
@@ -202,11 +230,19 @@ export const ImportarProductosDialog = ({
         return;
       }
       try {
-        setExistentes(await cargarExistentes());
+        const [productos, etiquetas] = await Promise.all([
+          cargarExistentes(),
+          // Solo hace falta si el archivo trae etiquetas
+          leida.conEtiquetas
+            ? cargarCatalogoEtiquetas()
+            : Promise.resolve(new Map<string, number>()),
+        ]);
+        setExistentes(productos);
+        setCatalogoEtiquetas(etiquetas);
       } catch {
         // No es culpa del archivo: no se pudo leer el catálogo del CRM
         setError(
-          "No se pudieron leer los productos del CRM. Revisá tu conexión y probá de nuevo.",
+          "No se pudieron leer los productos y etiquetas del CRM. Revisá tu conexión y probá de nuevo.",
         );
         return;
       }
@@ -214,6 +250,7 @@ export const ImportarProductosDialog = ({
       setLectura(leida);
       setFiltrarFecha(leida.conVigencia);
       setConStock(leida.conStock && cuentaConStock);
+      setUsarEtiquetas(leida.conEtiquetas);
       setPaso("revision");
     } catch (causa) {
       setError(
@@ -235,6 +272,7 @@ export const ImportarProductosDialog = ({
         analisis,
         {
           conStock: conStock && !!lectura?.conStock && cuentaConStock,
+          etiquetas: !!lectura?.conEtiquetas && usarEtiquetas,
           rpc: (funcion, args) => dataProvider.rpc(funcion, args),
         },
         setProgreso,
@@ -243,11 +281,18 @@ export const ImportarProductosDialog = ({
       setPaso("listo");
       void refrescar();
       void queryClient.invalidateQueries({ queryKey: ["stock"] });
+      void queryClient.invalidateQueries({ queryKey: ["etiquetas"] });
       const cargados = hecho.creados + hecho.actualizados;
+      const etiquetados = hecho.etiquetas?.productos ?? 0;
       if (cargados > 0) {
         notify(plural(cargados, "producto cargado", "productos cargados"), {
           type: "success",
         });
+      } else if (etiquetados > 0) {
+        notify(
+          plural(etiquetados, "producto etiquetado", "productos etiquetados"),
+          { type: "success" },
+        );
       }
     } catch (causa) {
       notify(
@@ -276,8 +321,14 @@ export const ImportarProductosDialog = ({
   };
 
   const totalPorCargar = analisis
-    ? analisis.crear.length + analisis.actualizar.length
+    ? analisis.crear.length +
+      analisis.actualizar.length +
+      analisis.soloEtiquetar.length
     : 0;
+  const soloEtiquetando =
+    !!analisis &&
+    analisis.crear.length + analisis.actualizar.length === 0 &&
+    analisis.soloEtiquetar.length > 0;
   const porcentaje = progreso
     ? (progreso.hechas / Math.max(progreso.total, 1)) * 100
     : 0;
@@ -293,36 +344,38 @@ export const ImportarProductosDialog = ({
         <DialogHeader>
           <DialogTitle>Cargar productos desde un archivo</DialogTitle>
           <DialogDescription>
-            Subí tu lista de precios en CSV (en Excel: Guardar como → CSV).
-            Antes de guardar nada te muestro qué se carga y qué no.
+            {paso === "inicio" &&
+              "Paso 1 de 3 · Subí tu lista en CSV (en Excel: Guardar como → CSV). Antes de guardar nada te muestro qué se carga y qué no."}
+            {paso === "revision" &&
+              "Paso 2 de 3 · Revisá el resultado. No se guarda nada hasta que toques el botón de abajo."}
+            {paso === "cargando" && "Paso 3 de 3 · Guardando…"}
+            {paso === "listo" && "Listo · Esto es lo que pasó."}
           </DialogDescription>
         </DialogHeader>
 
         {paso === "inicio" && (
           <div className="space-y-4">
-            <div className="space-y-2 rounded-lg border bg-muted/40 p-4 text-sm">
-              <p className="font-medium">Cómo armar el archivo</p>
-              <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-                <li>
-                  Una fila por producto. Hacen falta <strong>Nombre</strong> (o
-                  Artículo, o Descripción) y <strong>Precio</strong> (o Precio
-                  venta). Si están, también se leen Código, Código de barras,
-                  Vigencia (o Fecha), Stock y Mínimo.
-                </li>
-                <li>
-                  Los separadores pueden ser punto y coma o coma. Los decimales,
-                  con coma o con punto.
-                </li>
-                <li>
-                  El nombre admite hasta {NOMBRE_MAXIMO} caracteres. Hasta{" "}
-                  {formatNumero(MAXIMO_FILAS)} filas por archivo.
-                </li>
-                <li>
-                  Los productos que ya existen (mismo nombre, sin importar
-                  mayúsculas) se saltean, salvo que pidas actualizarles el
-                  precio.
-                </li>
-              </ul>
+            <input
+              ref={entrada}
+              type="file"
+              accept=".csv,.txt,text/csv,text/plain"
+              className="sr-only"
+              aria-label="Archivo CSV"
+              onChange={(evento) => {
+                void elegirArchivo(evento.target.files?.[0]);
+                evento.target.value = "";
+              }}
+            />
+            <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+              <Button
+                type="button"
+                className="min-h-10"
+                loading={leyendo}
+                onClick={() => entrada.current?.click()}
+              >
+                <Upload />
+                Elegir archivo CSV
+              </Button>
               <Button
                 type="button"
                 variant="outline"
@@ -335,32 +388,17 @@ export const ImportarProductosDialog = ({
                 Descargar plantilla
               </Button>
             </div>
-
-            <input
-              ref={entrada}
-              type="file"
-              accept=".csv,.txt,text/csv,text/plain"
-              className="sr-only"
-              aria-label="Archivo CSV"
-              onChange={(evento) => {
-                void elegirArchivo(evento.target.files?.[0]);
-                evento.target.value = "";
-              }}
-            />
-            <Button
-              type="button"
-              className="min-h-10 w-full"
-              loading={leyendo}
-              onClick={() => entrada.current?.click()}
-            >
-              <Upload />
-              Elegir archivo CSV
-            </Button>
             {error && (
               <p role="alert" className="text-sm text-destructive">
                 {error}
               </p>
             )}
+            <div className="space-y-2 rounded-lg border bg-muted/40 p-4">
+              <p className="text-sm font-medium">
+                Cómo armar el archivo y qué reglas se aplican
+              </p>
+              <ReglasCarga conStock={cuentaConStock} />
+            </div>
           </div>
         )}
 
@@ -389,6 +427,13 @@ export const ImportarProductosDialog = ({
                 <Cifra
                   valor={analisis.actualizar.length}
                   etiqueta="Se les actualiza el precio"
+                  destacado
+                />
+              )}
+              {analisis.soloEtiquetar.length > 0 && (
+                <Cifra
+                  valor={analisis.soloEtiquetar.length}
+                  etiqueta="Ya existen y reciben etiquetas"
                   destacado
                 />
               )}
@@ -493,6 +538,85 @@ export const ImportarProductosDialog = ({
                 ))}
             </div>
 
+            {lectura.conEtiquetas && (
+              <div className="space-y-1 rounded-lg border p-3">
+                <p className="text-sm font-medium">Etiquetas</p>
+                <Opcion
+                  id="prod-usar-etiquetas"
+                  marcada={usarEtiquetas}
+                  alCambiar={setUsarEtiquetas}
+                  ayuda="Quien pida estos productos por una landing o WhatsApp recibe sus etiquetas en la ficha del cliente."
+                >
+                  Poner las etiquetas de la columna «{lectura.columnaEtiquetas}»
+                </Opcion>
+                {usarEtiquetas && (
+                  <>
+                    {analisis.etiquetas.length > 0 ? (
+                      <ul className="max-h-40 divide-y overflow-y-auto rounded-lg border text-sm">
+                        {analisis.etiquetas.slice(0, 30).map((etiqueta) => (
+                          <li
+                            key={etiqueta.clave}
+                            className="flex items-baseline gap-2 px-3 py-1.5"
+                          >
+                            <span className="min-w-0 flex-1 truncate">
+                              {etiqueta.nombre}
+                            </span>
+                            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                              {plural(
+                                etiqueta.productos,
+                                "producto",
+                                "productos",
+                              )}
+                            </span>
+                            <span
+                              className={`w-28 shrink-0 text-right text-xs ${etiqueta.seAplica ? "text-muted-foreground" : "text-destructive"}`}
+                            >
+                              {etiqueta.existe
+                                ? "Ya existe"
+                                : etiqueta.seAplica
+                                  ? "Se crea"
+                                  : "Se ignora"}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="py-1 text-xs text-muted-foreground">
+                        Ninguna fila que se cargue trae etiquetas.
+                      </p>
+                    )}
+                    {analisis.etiquetas.length > 30 && (
+                      <p className="text-xs text-muted-foreground">
+                        Y {formatNumero(analisis.etiquetas.length - 30)} más.
+                      </p>
+                    )}
+                    {analisis.etiquetas.some((e) => !e.existe) && (
+                      <Opcion
+                        id="prod-crear-etiquetas"
+                        marcada={crearEtiquetas}
+                        alCambiar={setCrearEtiquetas}
+                        ayuda="Si lo desmarcás, solo se usan las que ya existen y las otras se ignoran."
+                      >
+                        Crear las etiquetas que todavía no existen (
+                        {formatNumero(
+                          analisis.etiquetas.filter((e) => !e.existe).length,
+                        )}
+                        )
+                      </Opcion>
+                    )}
+                    <Opcion
+                      id="prod-etiquetar-existentes"
+                      marcada={etiquetarExistentes}
+                      alCambiar={setEtiquetarExistentes}
+                      ayuda="Solo se les suman las etiquetas: no se les cambia el precio, el stock ni nada más, y no pierden las que ya tienen."
+                    >
+                      Sumar las etiquetas también a los productos que ya existen
+                    </Opcion>
+                  </>
+                )}
+              </div>
+            )}
+
             {analisis.avisoPreciosViejos && (
               <Alert>
                 <TriangleAlert />
@@ -508,6 +632,41 @@ export const ImportarProductosDialog = ({
               </Alert>
             )}
 
+            {analisis.conAvisos.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-sm font-medium">
+                  {plural(
+                    analisis.conAvisos.length,
+                    "producto se carga con un aviso",
+                    "productos se cargan con avisos",
+                  )}
+                </p>
+                <ul className="max-h-32 divide-y overflow-y-auto rounded-lg border text-sm">
+                  {analisis.conAvisos.slice(0, 20).map(({ fila, avisos }) => (
+                    <li key={fila.fila.numero} className="px-3 py-1.5">
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        Fila {fila.fila.numero} ·{" "}
+                      </span>
+                      {fila.fila.nombre}
+                      {avisos.map((aviso) => (
+                        <span
+                          key={aviso}
+                          className="block text-xs text-warning-foreground"
+                        >
+                          {aviso}
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+                {analisis.conAvisos.length > 20 && (
+                  <p className="text-xs text-muted-foreground">
+                    Y {formatNumero(analisis.conAvisos.length - 20)} más.
+                  </p>
+                )}
+              </div>
+            )}
+
             {analisis.crear.length > 0 && (
               <div className="space-y-1">
                 <p className="text-sm font-medium">
@@ -521,12 +680,17 @@ export const ImportarProductosDialog = ({
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{fila.nombre}</span>
-                        {(fila.codigoBarras || fila.codigo) && (
+                        {(fila.codigoBarras ||
+                          fila.codigo ||
+                          (usarEtiquetas && fila.etiquetas.length > 0)) && (
                           <span className="block truncate text-xs text-muted-foreground">
                             {[
                               fila.codigoBarras &&
                                 `Cód. barras ${fila.codigoBarras}`,
                               fila.codigo && `Cód. ${fila.codigo}`,
+                              usarEtiquetas &&
+                                fila.etiquetas.length > 0 &&
+                                `Etiquetas: ${fila.etiquetas.join(", ")}`,
                             ]
                               .filter(Boolean)
                               .join(" · ")}
@@ -556,6 +720,24 @@ export const ImportarProductosDialog = ({
                     Descargar para corregir
                   </Button>
                 </div>
+                <ul className="divide-y rounded-lg border text-sm">
+                  {agruparMotivos(analisis.noCargadas).map(
+                    ({ motivo, filas }) => (
+                      <li
+                        key={motivo}
+                        className="flex items-baseline gap-2 px-3 py-1.5"
+                      >
+                        <span className="min-w-0 flex-1">{motivo}</span>
+                        <span className="shrink-0 font-medium tabular-nums">
+                          {plural(filas, "fila", "filas")}
+                        </span>
+                      </li>
+                    ),
+                  )}
+                </ul>
+                <p className="pt-1 text-xs text-muted-foreground">
+                  Detalle fila por fila:
+                </p>
                 <ul className="max-h-40 divide-y overflow-y-auto rounded-lg border text-sm">
                   {analisis.noCargadas.slice(0, 50).map(({ fila, motivo }) => (
                     <li
@@ -582,6 +764,15 @@ export const ImportarProductosDialog = ({
                 )}
               </div>
             )}
+
+            <details className="rounded-lg border p-3 text-sm">
+              <summary className="min-h-10 cursor-pointer py-2 font-medium">
+                Ver las reglas de la carga
+              </summary>
+              <div className="pt-2">
+                <ReglasCarga conStock={cuentaConStock} />
+              </div>
+            </details>
           </div>
         )}
 
@@ -644,6 +835,27 @@ export const ImportarProductosDialog = ({
                 .
               </p>
             )}
+            {resultado.etiquetas && (
+              <p className="text-sm text-muted-foreground">
+                Etiquetas:{" "}
+                {plural(resultado.etiquetas.creadas, "creada", "creadas")}
+                {" · "}
+                {plural(
+                  resultado.etiquetas.productos,
+                  "producto quedó con etiquetas",
+                  "productos quedaron con etiquetas",
+                )}
+                .
+                {(resultado.etiquetas.noCreadas.length > 0 ||
+                  resultado.etiquetas.error) && (
+                  <span role="alert" className="block text-destructive">
+                    {resultado.etiquetas.noCreadas.length > 0 &&
+                      `No se pudieron crear: ${resultado.etiquetas.noCreadas.join(", ")}. `}
+                    {resultado.etiquetas.error}
+                  </span>
+                )}
+              </p>
+            )}
             {resultado.yaExistian > 0 && (
               <p className="text-xs text-muted-foreground">
                 {plural(
@@ -690,7 +902,9 @@ export const ImportarProductosDialog = ({
               >
                 {totalPorCargar === 0
                   ? "No hay nada para cargar"
-                  : `Cargar ${plural(totalPorCargar, "producto", "productos")}`}
+                  : soloEtiquetando
+                    ? `Etiquetar ${plural(totalPorCargar, "producto", "productos")}`
+                    : `Cargar ${plural(totalPorCargar, "producto", "productos")}`}
               </Button>
             </>
           )}

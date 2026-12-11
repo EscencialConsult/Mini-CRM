@@ -158,6 +158,14 @@ export const EtiquetaFila = ({ etiqueta }: { etiqueta: Etiqueta }) => {
   };
 
   const clientes = etiqueta.clientes ?? 0;
+  const productos = etiqueta.productos ?? 0;
+  const uso =
+    [
+      clientes ? plural(clientes, "cliente", "clientes") : null,
+      productos ? plural(productos, "producto", "productos") : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "Sin usar";
   const alta = `Creada el ${formatFecha(etiqueta.creado_en)}${
     etiqueta.creado_por_nombre ? ` por ${etiqueta.creado_por_nombre}` : ""
   }`;
@@ -191,7 +199,7 @@ export const EtiquetaFila = ({ etiqueta }: { etiqueta: Etiqueta }) => {
           className="truncate px-1 pt-1 text-xs text-muted-foreground"
           title={alta}
         >
-          {clientes ? plural(clientes, "cliente", "clientes") : "Sin clientes"}
+          {uso}
         </p>
       </div>
       <Button
@@ -209,8 +217,13 @@ export const EtiquetaFila = ({ etiqueta }: { etiqueta: Etiqueta }) => {
         onAbiertoChange={setBorrando}
         descripcion={`la etiqueta «${etiqueta.nombre}»`}
         detalle={
-          clientes
-            ? `Se quita de ${plural(clientes, "cliente", "clientes")}; los clientes no se borran.`
+          clientes || productos
+            ? `Se quita de ${[
+                clientes ? plural(clientes, "cliente", "clientes") : null,
+                productos ? plural(productos, "producto", "productos") : null,
+              ]
+                .filter(Boolean)
+                .join(" y ")}; no se borra ninguno.`
             : undefined
         }
         cargando={eliminando}

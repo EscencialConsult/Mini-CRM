@@ -2098,10 +2098,10 @@ begin
   insert into public.productos (cuenta_id, nombre, precio) values (a, 'Rec 6', 60) returning id into r6;
   insert into public.productos (cuenta_id, nombre, precio) values (b, 'Rec B', 5) returning id into rb;
 
-  -- Las vistas: columnas de siempre en el mismo orden, los códigos al final y la búsqueda los incluye
+  -- Las vistas: columnas de siempre en el mismo orden, los códigos y las etiquetas (20261211100000) al final y la búsqueda los incluye
   select string_agg(attname, ',' order by attnum) into cols from pg_attribute
     where attrelid = 'public.productos_resumen'::regclass and attnum > 0 and not attisdropped;
-  if cols <> 'id,nombre,descripcion,precio,activo,creado_en,actualizado_en,creado_por,actualizado_por,oportunidades,creado_por_nombre,actualizado_por_nombre,busqueda,pedidos,codigo_barras,codigo' then
+  if cols <> 'id,nombre,descripcion,precio,activo,creado_en,actualizado_en,creado_por,actualizado_por,oportunidades,creado_por_nombre,actualizado_por_nombre,busqueda,pedidos,codigo_barras,codigo,etiquetas' then
     raise exception 'FALLO: columnas de productos_resumen: %', cols;
   end if;
   select string_agg(attname, ',' order by attnum) into cols from pg_attribute

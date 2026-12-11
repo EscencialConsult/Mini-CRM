@@ -168,8 +168,12 @@ const casos = [
         vigencia: 4,
         stock: 5,
         minimo: 6,
+        etiquetas: 7, // «Rubro» se lee como etiquetas
       });
-      assert.deepEqual(r.ignoradas, ["Rubro"]);
+      assert.deepEqual(r.ignoradas, []);
+      assert.equal(r.conEtiquetas, true);
+      assert.equal(r.columnaEtiquetas, "Rubro");
+      assert.deepEqual(r.filas[0].etiquetas, ["Lácteos"]);
       assert.equal(r.conVigencia, true);
       assert.equal(r.conStock, true);
       const f = r.filas[0];
@@ -684,10 +688,10 @@ const casos = [
       const fila = filasDe("Código;Nombre;Código de barras;Precio\nA1;Leche;779;5\n").filas[0];
       if (C) {
         assert.deepEqual(C.aRegistro(fila, true), {
-          nombre: "Leche", precio: 5, activo: true, descripcion: null, codigo_barras: "779", codigo: "A1",
+          nombre: "Leche", precio: 5, activo: true, etiquetas: [], descripcion: null, codigo_barras: "779", codigo: "A1",
         });
         assert.deepEqual(C.aRegistro(fila, false), {
-          nombre: "Leche", precio: 5, activo: true, descripcion: "Cód. barras 779 · Cód. artículo A1",
+          nombre: "Leche", precio: 5, activo: true, etiquetas: [], descripcion: "Cód. barras 779 · Cód. artículo A1",
         });
         assert.equal(C.PRODUCTOS_CON_CODIGOS, false);
       }
@@ -793,6 +797,140 @@ if (existsSync(ACTUAL)) {
     },
   ]);
 }
+
+casos.push(
+  [
+    "etiquetas: se leen varias por celda, sin repetidas ni vacías, y «Fiambres/Quesos» es una sola",
+    () => {
+      assert.deepEqual(L.leerEtiquetas("Lácteos | Oferta"), ["Lácteos", "Oferta"]);
+      assert.deepEqual(L.leerEtiquetas("a;b,c|d"), ["a", "b", "c", "d"]);
+      assert.deepEqual(L.leerEtiquetas("Lácteos| lacteos |LÁCTEOS"), ["Lácteos"]);
+      assert.deepEqual(L.leerEtiquetas(" ; |  , "), []);
+      assert.deepEqual(L.leerEtiquetas("Fiambres/Quesos"), ["Fiambres/Quesos"]);
+      assert.deepEqual(L.leerEtiquetas(undefined), []);
+      assert.equal(L.claveEtiqueta("  LÁCTEOS  frescos "), "lacteos frescos");
+    },
+  ],
+  [
+    "etiquetas: más de 10 por producto o una de más de 40 caracteres rechaza la fila, con el motivo",
+    () => {
+      const once = Array.from({ length: 11 }, (_, i) => `e${i}`).join("|");
+      const larga = "x".repeat(41);
+      const r = filasDe(`Nombre;Precio;Etiquetas\nA;10;${once}\nB;10;${larga}\nC;10;e1|e2\n`);
+      assert.match(r.filas[0].error, /11 etiquetas y el máximo es 10/);
+      assert.match(r.filas[1].error, /más de 40 caracteres/);
+      assert.equal(r.filas[2].error, null);
+    },
+  ],
+  [
+    "la plantilla de columnas que se le muestra a la persona se reconoce de verdad",
+    () => {
+      for (const col of L.COLUMNAS_ARCHIVO) {
+        for (const nombre of col.nombres) {
+          const base = col.campo === "nombre" ? ["Precio"] : col.campo === "precio" ? ["Nombre"] : ["Nombre", "Precio"];
+          const encabezado = col.campo === "nombre" || col.campo === "precio" ? [nombre, ...base] : [...base, nombre];
+          const r = L.interpretarArchivo([encabezado, encabezado.map(() => "x")]);
+          assert.equal(r.problema, null, `«${nombre}» (${col.campo}): ${r.problema}`);
+          assert.notEqual(r.columnas[col.campo], undefined, `«${nombre}» no se reconoce como ${col.campo}`);
+        }
+      }
+      assert.equal(L.COLUMNAS_ARCHIVO.filter((c) => c.obligatoria).length, 2);
+    },
+  ],
+  [
+    "avisos: un stock o un mínimo que no sirven y una vigencia ilegible avisan, pero la fila se carga",
+    () => {
+      const r = filasDe("Nombre;Precio;Stock;Mínimo;Vigencia\nA;10;-5;abc;ayer\nB;10;3;1;01/06/2026\n");
+      const [a, b] = r.filas;
+      assert.equal(a.error, null);
+      assert.equal(a.avisos.length, 3);
+      assert.match(a.avisos[0], /stock «-5» no sirve/);
+      assert.match(a.avisos[1], /mínimo «abc» no sirve/);
+      assert.match(a.avisos[2], /vigencia «ayer» no se entendió/);
+      assert.equal(a.vigenciaIlegible, true);
+      assert.deepEqual(b.avisos, []);
+      const an = L.analizar(r.filas, [], opciones());
+      assert.equal(an.crear.length, 2);
+      assert.equal(an.conAvisos.length, 1);
+      assert.equal(an.conAvisos[0].fila.fila.numero, 2);
+      // Con el filtro de fecha, la ilegible dice que no se entendió (no que «falta»)
+      const f = L.analizar(r.filas, [], opciones({ desde: "2026-01-01" }));
+      assert.match(f.filtradas[0].motivo, /no se entendió/);
+    },
+  ],
+  [
+    "avisos: el mismo código de barras en dos productos nuevos avisa en las dos filas",
+    () => {
+      const an = analizarTexto("Nombre;Precio;Código de barras\nA;10;7790001\nB;10;7790001\nC;10;7790002\n");
+      assert.equal(an.crear.length, 3);
+      assert.equal(an.conAvisos.length, 2);
+      assert.match(an.conAvisos[0].avisos[0], /también está en la fila 3/);
+      assert.match(an.conAvisos[1].avisos[0], /también está en la fila 2/);
+    },
+  ],
+  [
+    "etiquetas en el análisis: nuevas vs existentes, y se ignoran si no se piden",
+    () => {
+      const texto = "Nombre;Precio;Etiquetas\nLeche;10;Lácteos|Oferta\nQueso;20;lacteos\nPan;5;\n";
+      const catalogo = new Map([["lacteos", 7]]);
+      // Sin pedirlas: nada
+      assert.deepEqual(analizarTexto(texto, [], { etiquetasCatalogo: catalogo }).etiquetas, []);
+      // Pedidas, sin crear las que faltan
+      const a = analizarTexto(texto, [], { usarEtiquetas: true, etiquetasCatalogo: catalogo });
+      assert.equal(a.etiquetas.length, 2);
+      const lacteos = a.etiquetas.find((e) => e.clave === "lacteos");
+      assert.deepEqual([lacteos.existe, lacteos.seAplica, lacteos.productos], [true, true, 2]);
+      const oferta = a.etiquetas.find((e) => e.clave === "oferta");
+      assert.deepEqual([oferta.existe, oferta.seAplica, oferta.productos], [false, false, 1]);
+      // Creando las que faltan
+      const b = analizarTexto(texto, [], { usarEtiquetas: true, etiquetasCatalogo: catalogo, crearEtiquetas: true });
+      assert.equal(b.etiquetas.find((e) => e.clave === "oferta").seAplica, true);
+    },
+  ],
+  [
+    "etiquetas en productos que ya existían: se suman sin duplicar, y solo-etiquetar no cuenta como «no cargado»",
+    () => {
+      const texto =
+        "Nombre;Precio;Etiquetas\nLeche;10;Lácteos\nQueso;20;Lácteos\nPan;5;Lácteos\nYogur;7;Oferta\n";
+      const existentes = [
+        { id: 1, nombre: "Leche", precio: 10, etiquetas: [7] }, // ya la tiene
+        { id: 2, nombre: "Queso", precio: 20, etiquetas: [] }, // le falta
+        { id: 3, nombre: "Pan", precio: 4, etiquetas: [] }, // le falta y cambia el precio
+      ];
+      const base = { usarEtiquetas: true, etiquetasCatalogo: new Map([["lacteos", 7]]), crearEtiquetas: false };
+      // Sin pedir etiquetar los existentes: los tres «existen» y no se tocan
+      const a = analizarTexto(texto, existentes, { ...base, actualizarPrecios: true });
+      assert.equal(a.etiquetar.length, 0);
+      assert.equal(a.noCargadas.length, 2); // Leche y Queso existen sin cambios
+      // Pidiéndolo
+      const b = analizarTexto(texto, existentes, { ...base, actualizarPrecios: true, etiquetarExistentes: true });
+      assert.deepEqual(b.etiquetar.map((f) => f.fila.nombre), ["Pan", "Queso"]);
+      assert.deepEqual(b.soloEtiquetar.map((f) => f.fila.nombre), ["Queso"]);
+      assert.equal(b.actualizar.length, 1); // Pan: precio
+      // Leche ya tenía la etiqueta: sigue «no cargada»; Queso (solo etiquetar) ya no lo es
+      assert.deepEqual(b.noCargadas.map((f) => f.fila.nombre), ["Leche"]);
+      // Yogur es nuevo con una etiqueta que no existe y no se crea: se carga, sin etiqueta
+      assert.equal(b.crear.length, 1);
+      assert.equal(b.etiquetas.find((e) => e.clave === "oferta").seAplica, false);
+    },
+  ],
+  [
+    "motivos: se agrupan sin el número de fila ni las fechas",
+    () => {
+      const g = L.agruparMotivos([
+        { motivo: "Repetido en el archivo: se queda la fila 4" },
+        { motivo: "Repetido en el archivo: se queda la fila 9" },
+        { motivo: "Precio de 01/01/2024, anterior al 01/01/2026" },
+        { motivo: "Precio de 02/03/2024, anterior al 01/01/2026" },
+        { motivo: "Precio de 02/03/2023, anterior al 01/01/2026" },
+        { motivo: "El precio es 0" },
+      ]);
+      assert.deepEqual(g[0], { motivo: "Precio con fecha anterior a la elegida", filas: 3 });
+      assert.deepEqual(g[1], { motivo: "Repetido en el archivo (se usa la otra fila)", filas: 2 });
+      assert.deepEqual(g[2], { motivo: "El precio es 0", filas: 1 });
+    },
+  ],
+);
 
 let fallos = 0;
 for (const [nombre, fn] of casos) {

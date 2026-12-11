@@ -18,6 +18,13 @@ export const PRECIO_MAXIMO = 999_999_999_999.99;
 /** Largo máximo de un código (CHECK de la base: productos.codigo y productos.codigo_barras). */
 export const CODIGO_MAXIMO = 40;
 
+/** Largo máximo del nombre de una etiqueta (CHECK de la base: etiquetas.nombre). */
+export const ETIQUETA_MAXIMO = 40;
+/** Cuántas etiquetas puede llevar un producto (CHECK de la base: productos_etiquetas_maximo). */
+export const ETIQUETAS_POR_PRODUCTO = 10;
+/** Tamaño máximo del archivo, en bytes. */
+export const TAMANO_MAXIMO = 3 * 1024 * 1024;
+
 /** Si más de esta parte de los precios es menor a PRECIO_BAJO, se avisa. */
 export const UMBRAL_PRECIOS_BAJOS = 0.3;
 export const PRECIO_BAJO = 100;
@@ -126,6 +133,36 @@ export const normalizarEncabezado = (valor: string): string =>
 export const claveNombre = (nombre: string): string =>
   nombre.replace(/\s+/g, " ").trim().toLowerCase();
 
+/**
+ * La clave con la que se decide si dos etiquetas son «la misma»: sin mayúsculas, tildes ni espacios de más
+ * («Lácteos», «lacteos» y « LÁCTEOS » son una sola; si no, el archivo crearía duplicadas).
+ */
+export const claveEtiqueta = (nombre: string): string =>
+  nombre
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+/**
+ * Las etiquetas de una celda: varias separadas por «|», «;» o «,» («Lácteos | Oferta»). Sin vacías ni repetidas
+ * (se queda la primera escritura). Un nombre con «/» o «-» es UNA etiqueta («Fiambres/Quesos»).
+ */
+export const leerEtiquetas = (texto: string | undefined | null): string[] => {
+  const vistas = new Set<string>();
+  const salida: string[] = [];
+  for (const parte of (texto ?? "").split(/[|;,]/)) {
+    const nombre = parte.replace(/\s+/g, " ").trim();
+    if (!nombre) continue;
+    const clave = claveEtiqueta(nombre);
+    if (vistas.has(clave)) continue;
+    vistas.add(clave);
+    salida.push(nombre);
+  }
+  return salida;
+};
+
 // ---------------------------------------------------------------------------------------------
 // Números y fechas
 // ---------------------------------------------------------------------------------------------
@@ -223,7 +260,8 @@ export type CampoProducto =
   | "codigo"
   | "vigencia"
   | "stock"
-  | "minimo";
+  | "minimo"
+  | "etiquetas";
 
 /**
  * Encabezados aceptados, de MÁS a MENOS preferido (ya normalizados). Si hay varias columnas candidatas
@@ -281,6 +319,16 @@ const SINONIMOS: Record<CampoProducto, string[]> = {
   ],
   stock: ["stock", "stockactual", "existencia", "existencias", "cantidad"],
   minimo: ["minimo", "stockminimo", "stockmin", "puntodepedido", "min"],
+  etiquetas: [
+    "etiquetas",
+    "etiqueta",
+    "tags",
+    "tag",
+    "categorias",
+    "categoria",
+    "rubros",
+    "rubro",
+  ],
 };
 
 const ORDEN_DE_CAMPOS: CampoProducto[] = [
@@ -291,6 +339,76 @@ const ORDEN_DE_CAMPOS: CampoProducto[] = [
   "vigencia",
   "stock",
   "minimo",
+  "etiquetas",
+];
+
+/**
+ * Las columnas que entiende el archivo, tal como se las explica a quien lo arma (la pantalla las dibuja de acá).
+ * `nombres` son los encabezados más comunes: los reconoce `SINONIMOS` (hay una prueba que lo vigila).
+ */
+export const COLUMNAS_ARCHIVO: {
+  campo: CampoProducto;
+  titulo: string;
+  obligatoria: boolean;
+  nombres: string[];
+  ayuda: string;
+}[] = [
+  {
+    campo: "nombre",
+    titulo: "Nombre",
+    obligatoria: true,
+    nombres: ["Nombre", "Artículo", "Producto", "Descripción"],
+    ayuda: `Hasta ${NOMBRE_MAXIMO} caracteres. No se puede repetir.`,
+  },
+  {
+    campo: "precio",
+    titulo: "Precio",
+    obligatoria: true,
+    nombres: ["Precio", "Precio venta", "Precio lista"],
+    ayuda: "Mayor a 0. Acepta 4250,50 · 4.250,50 · $ 4250.",
+  },
+  {
+    campo: "etiquetas",
+    titulo: "Etiquetas",
+    obligatoria: false,
+    nombres: ["Etiquetas", "Categoría", "Rubro", "Tags"],
+    ayuda: `Hasta ${ETIQUETAS_POR_PRODUCTO} por producto, separadas con | (ej.: Lácteos | Oferta). Cada una, hasta ${ETIQUETA_MAXIMO} caracteres.`,
+  },
+  {
+    campo: "codigo_barras",
+    titulo: "Código de barras",
+    obligatoria: false,
+    nombres: ["Código de barras", "EAN", "Barras"],
+    ayuda: `Hasta ${CODIGO_MAXIMO} caracteres. Se usa para reconocer productos que ya existen.`,
+  },
+  {
+    campo: "codigo",
+    titulo: "Código interno",
+    obligatoria: false,
+    nombres: ["Código", "SKU", "Código artículo"],
+    ayuda: `Hasta ${CODIGO_MAXIMO} caracteres.`,
+  },
+  {
+    campo: "vigencia",
+    titulo: "Vigencia",
+    obligatoria: false,
+    nombres: ["Vigencia", "Fecha", "Actualizado"],
+    ayuda: "Fecha del precio (15/11/2026). Sirve para saltear precios viejos.",
+  },
+  {
+    campo: "stock",
+    titulo: "Stock",
+    obligatoria: false,
+    nombres: ["Stock", "Existencia", "Cantidad"],
+    ayuda: "Solo para productos nuevos y si tu cuenta tiene el módulo Stock.",
+  },
+  {
+    campo: "minimo",
+    titulo: "Mínimo",
+    obligatoria: false,
+    nombres: ["Mínimo", "Stock mínimo"],
+    ayuda: "Cantidad a partir de la cual se avisa que hay que reponer.",
+  },
 ];
 
 export interface FilaProducto {
@@ -310,6 +428,12 @@ export interface FilaProducto {
   /** Stock inicial y mínimo leídos (null si no vienen o no sirven). */
   stock: number | null;
   minimo: number | null;
+  /** Etiquetas escritas en el archivo (nombres, sin repetir). */
+  etiquetas: string[];
+  /** Hay fecha de vigencia escrita pero no se entendió. */
+  vigenciaIlegible: boolean;
+  /** Cosas que no frenan la carga pero conviene saber (un stock que no sirve, un código repetido…). */
+  avisos: string[];
   /** Motivo por el que no se puede cargar (null si está bien). */
   error: string | null;
 }
@@ -326,6 +450,9 @@ export interface Interpretacion {
   /** El archivo trae columna de vigencia / de stock. */
   conVigencia: boolean;
   conStock: boolean;
+  /** El archivo trae columna de etiquetas, y cómo se llama ahí (para decírselo a la persona). */
+  conEtiquetas: boolean;
+  columnaEtiquetas: string | null;
 }
 
 /** «7,79134E+12»: un código largo que Excel convirtió en número. Ya no se puede recuperar. */
@@ -359,6 +486,8 @@ const vacia = (
   filas: [],
   conVigencia: false,
   conStock: false,
+  conEtiquetas: false,
+  columnaEtiquetas: null,
 });
 
 export const interpretarArchivo = (filas: string[][]): Interpretacion => {
@@ -417,8 +546,14 @@ export const interpretarArchivo = (filas: string[][]): Interpretacion => {
     const precio = leerNumero(textoPrecio);
     const barras = limpiarTexto(celda(fila, "codigo_barras"));
     const codigo = limpiarTexto(celda(fila, "codigo"));
-    const stock = leerNumero(celda(fila, "stock"));
-    const minimo = leerNumero(celda(fila, "minimo"));
+    const textoStock = (celda(fila, "stock") ?? "").trim();
+    const textoMinimo = (celda(fila, "minimo") ?? "").trim();
+    const textoVigencia = (celda(fila, "vigencia") ?? "").trim();
+    const stock = leerNumero(textoStock);
+    const minimo = leerNumero(textoMinimo);
+    const vigencia = leerFecha(textoVigencia);
+    const etiquetas = leerEtiquetas(celda(fila, "etiquetas"));
+    const etiquetaLarga = etiquetas.find((e) => e.length > ETIQUETA_MAXIMO);
 
     let error: string | null = null;
     if (!nombre) error = "Falta el nombre";
@@ -434,11 +569,34 @@ export const interpretarArchivo = (filas: string[][]): Interpretacion => {
     else if (CIENTIFICA.test(codigo))
       error =
         "El código viene en notación científica (el programa que abrió el archivo lo estropeó)";
+    else if (etiquetas.length > ETIQUETAS_POR_PRODUCTO)
+      error = `Tiene ${etiquetas.length} etiquetas y el máximo es ${ETIQUETAS_POR_PRODUCTO}`;
+    else if (etiquetaLarga)
+      error = `La etiqueta «${etiquetaLarga.slice(0, 20)}…» tiene más de ${ETIQUETA_MAXIMO} caracteres`;
     else if (!textoPrecio) error = "Falta el precio";
     else if (precio === null) error = "El precio no es un número";
     else if (precio < 0) error = "El precio es negativo";
     else if (precio === 0) error = "El precio es 0";
     else if (precio > PRECIO_MAXIMO) error = "El precio es demasiado grande";
+
+    // Un stock que no sirve (negativo, enorme) no rechaza el producto: solo no se carga el stock, y se avisa
+    const stockValido =
+      stock !== null && stock >= 0 && stock <= 99_999_999 ? stock : null;
+    const minimoValido =
+      minimo !== null && minimo >= 0 && minimo <= 99_999_999 ? minimo : null;
+    const avisos: string[] = [];
+    if (textoStock && stockValido === null)
+      avisos.push(
+        `El stock «${textoStock.slice(0, 20)}» no sirve (tiene que ser un número de 0 en adelante): se carga sin stock`,
+      );
+    if (textoMinimo && minimoValido === null)
+      avisos.push(
+        `El mínimo «${textoMinimo.slice(0, 20)}» no sirve (tiene que ser un número de 0 en adelante): se ignora`,
+      );
+    if (textoVigencia && !vigencia)
+      avisos.push(
+        `La vigencia «${textoVigencia.slice(0, 20)}» no se entendió (usá día/mes/año)`,
+      );
 
     return {
       numero: i + 2,
@@ -447,11 +605,12 @@ export const interpretarArchivo = (filas: string[][]): Interpretacion => {
       precio,
       codigoBarras: barras || null,
       codigo: codigo || null,
-      vigencia: leerFecha(celda(fila, "vigencia")),
-      // Un stock que no sirve (negativo, enorme) no rechaza el producto: solo no se carga el stock
-      stock: stock !== null && stock >= 0 && stock <= 99_999_999 ? stock : null,
-      minimo:
-        minimo !== null && minimo >= 0 && minimo <= 99_999_999 ? minimo : null,
+      vigencia,
+      stock: stockValido,
+      minimo: minimoValido,
+      etiquetas,
+      vigenciaIlegible: !!textoVigencia && !vigencia,
+      avisos,
       error,
     };
   });
@@ -464,6 +623,11 @@ export const interpretarArchivo = (filas: string[][]): Interpretacion => {
     filas: resultado,
     conVigencia: columnas.vigencia !== undefined,
     conStock: columnas.stock !== undefined,
+    conEtiquetas: columnas.etiquetas !== undefined,
+    columnaEtiquetas:
+      columnas.etiquetas !== undefined
+        ? encabezado[columnas.etiquetas].trim()
+        : null,
   };
 };
 
@@ -494,6 +658,8 @@ export interface ProductoExistente {
   /** Solo si la base tiene las columnas de códigos. */
   codigoBarras?: string | null;
   codigo?: string | null;
+  /** Ids de las etiquetas que ya tiene. */
+  etiquetas?: number[];
 }
 
 export interface OpcionesAnalisis {
@@ -503,6 +669,25 @@ export interface OpcionesAnalisis {
   desde: string | null;
   /** Precio mínimo; null = sin filtro. */
   precioMinimo: number | null;
+  /** ¿Se usan las etiquetas del archivo? (por defecto no: hay que pedirlo). */
+  usarEtiquetas?: boolean;
+  /** Las etiquetas que ya hay en el CRM: clave (`claveEtiqueta`) → id. */
+  etiquetasCatalogo?: ReadonlyMap<string, number>;
+  /** ¿Se crean las etiquetas del archivo que todavía no existen? Si no, esas se ignoran. */
+  crearEtiquetas?: boolean;
+  /** ¿Se suman las etiquetas también a los productos que YA existían (sin tocar nada más de ellos)? */
+  etiquetarExistentes?: boolean;
+}
+
+/** Una etiqueta del archivo, con cuántos productos (los que se cargan o se etiquetan) la llevan. */
+export interface EtiquetaDelArchivo {
+  nombre: string;
+  clave: string;
+  /** Ya está en el catálogo del CRM. */
+  existe: boolean;
+  /** Va a quedar en el producto: existe, o se pidió crearla. */
+  seAplica: boolean;
+  productos: number;
 }
 
 export interface Analisis {
@@ -513,8 +698,19 @@ export interface Analisis {
   repetidas: FilaAnalizada[];
   invalidas: FilaAnalizada[];
   filtradas: FilaAnalizada[];
-  /** Filas que no se cargan (todo menos crear y actualizar), en el orden del archivo. */
+  /**
+   * Productos que ya existían a los que se les suman etiquetas (los «actualizar» y los «existe» con algo
+   * nuevo para sumar). Solo con `etiquetarExistentes`.
+   */
+  etiquetar: FilaAnalizada[];
+  /** Los «existe» que se cargan igual porque reciben etiquetas (no cuentan como «no cargados»). */
+  soloEtiquetar: FilaAnalizada[];
+  /** Las etiquetas del archivo (de las filas que se cargan o etiquetan). Vacío sin `usarEtiquetas`. */
+  etiquetas: EtiquetaDelArchivo[];
+  /** Filas que no se cargan (todo menos crear, actualizar y solo-etiquetar), en el orden del archivo. */
   noCargadas: FilaAnalizada[];
+  /** Filas que sí se cargan pero traen algo para avisar (stock que no sirve, código repetido…). */
+  conAvisos: { fila: FilaAnalizada; avisos: string[] }[];
   /** Cuántos de los precios que se cargan son menores a PRECIO_BAJO. */
   preciosBajos: number;
   /** ¿Más del 30 % de los precios que se cargan son bajos? */
@@ -629,7 +825,9 @@ export const analizar = (
         poner(
           fila,
           "filtrada",
-          "Sin fecha de vigencia: no se puede saber si el precio está actualizado",
+          fila.vigenciaIlegible
+            ? "La fecha de vigencia no se entendió: no se puede saber si el precio está actualizado"
+            : "Sin fecha de vigencia: no se puede saber si el precio está actualizado",
         );
         continue;
       }
@@ -717,6 +915,68 @@ export const analizar = (
     todas.filter((f) => f.veredicto === veredicto);
   const crear = de("crear");
   const actualizar = de("actualizar");
+
+  // Etiquetas: de las filas que se crean y de las que ya existían (si se pidió sumarlas)
+  const usarEtiquetas = opciones.usarEtiquetas === true;
+  const catalogo = opciones.etiquetasCatalogo ?? new Map<string, number>();
+  const crearEtiquetas = opciones.crearEtiquetas === true;
+  const seAplica = (clave: string) => catalogo.has(clave) || crearEtiquetas;
+  const existentePorId = new Map(existentes.map((e) => [e.id, e] as const));
+  const etiquetar: FilaAnalizada[] = [];
+  if (usarEtiquetas && opciones.etiquetarExistentes === true) {
+    for (const f of [...actualizar, ...de("existe")]) {
+      if (f.idExistente === undefined || !f.fila.etiquetas.length) continue;
+      const tiene = new Set(existentePorId.get(f.idExistente)?.etiquetas ?? []);
+      const algoNuevo = f.fila.etiquetas.some((nombre) => {
+        const clave = claveEtiqueta(nombre);
+        const id = catalogo.get(clave);
+        return seAplica(clave) && (id === undefined || !tiene.has(id));
+      });
+      if (algoNuevo) etiquetar.push(f);
+    }
+  }
+  const soloEtiquetar = etiquetar.filter((f) => f.veredicto === "existe");
+  const idsSoloEtiquetar = new Set(soloEtiquetar.map((f) => f.fila.numero));
+
+  const porEtiqueta = new Map<string, EtiquetaDelArchivo>();
+  if (usarEtiquetas) {
+    for (const f of [...crear, ...etiquetar]) {
+      for (const nombre of f.fila.etiquetas) {
+        const clave = claveEtiqueta(nombre);
+        const actual = porEtiqueta.get(clave);
+        if (actual) actual.productos += 1;
+        else
+          porEtiqueta.set(clave, {
+            nombre,
+            clave,
+            existe: catalogo.has(clave),
+            seAplica: seAplica(clave),
+            productos: 1,
+          });
+      }
+    }
+  }
+
+  // Avisos que solo se ven mirando el archivo entero: el mismo código de barras en dos productos nuevos
+  const filasPorBarras = new Map<string, number[]>();
+  for (const f of crear) {
+    if (!f.fila.codigoBarras) continue;
+    const lista = filasPorBarras.get(f.fila.codigoBarras);
+    if (lista) lista.push(f.fila.numero);
+    else filasPorBarras.set(f.fila.codigoBarras, [f.fila.numero]);
+  }
+  const avisosDe = (f: FilaAnalizada): string[] => {
+    const comparte = f.fila.codigoBarras
+      ? filasPorBarras.get(f.fila.codigoBarras)
+      : undefined;
+    return comparte && comparte.length > 1
+      ? [
+          ...f.fila.avisos,
+          `El código de barras también está en la fila ${comparte.find((n) => n !== f.fila.numero)}: se cargan los dos`,
+        ]
+      : f.fila.avisos;
+  };
+
   const cargan = [...crear, ...actualizar];
   const preciosBajos = cargan.filter(
     (f) => (f.fila.precio ?? 0) < PRECIO_BAJO,
@@ -729,13 +989,58 @@ export const analizar = (
     repetidas: de("repetida"),
     invalidas: de("invalida"),
     filtradas: de("filtrada"),
-    noCargadas: todas.filter(
-      (f) => f.veredicto !== "crear" && f.veredicto !== "actualizar",
+    etiquetar,
+    soloEtiquetar,
+    etiquetas: [...porEtiqueta.values()].sort(
+      (a, b) => b.productos - a.productos || a.nombre.localeCompare(b.nombre),
     ),
+    noCargadas: todas.filter(
+      (f) =>
+        f.veredicto !== "crear" &&
+        f.veredicto !== "actualizar" &&
+        !idsSoloEtiquetar.has(f.fila.numero),
+    ),
+    conAvisos: cargan
+      .map((fila) => ({ fila, avisos: avisosDe(fila) }))
+      .filter(({ avisos }) => avisos.length > 0),
     preciosBajos,
     avisoPreciosViejos:
       cargan.length > 0 && preciosBajos / cargan.length > UMBRAL_PRECIOS_BAJOS,
   };
+};
+
+/** El motivo sin lo que cambia de fila en fila (número de fila, fechas, precios), para contar cuántas son «lo mismo». */
+export const grupoDeMotivo = (motivo: string | null): string => {
+  const m = motivo ?? "";
+  if (m.startsWith("Repetido en el archivo"))
+    return "Repetido en el archivo (se usa la otra fila)";
+  if (m.startsWith("Apunta al mismo producto"))
+    return "Dos filas apuntan al mismo producto del CRM (se usa la primera)";
+  if (m.startsWith("Ya existe con el mismo precio"))
+    return "Ya existe con el mismo precio";
+  if (m.startsWith("Ya existe en el CRM"))
+    return "Ya existe en el CRM (no se toca)";
+  if (m.startsWith("Precio de "))
+    return "Precio con fecha anterior a la elegida";
+  if (m.startsWith("La etiqueta «"))
+    return `La etiqueta tiene más de ${ETIQUETA_MAXIMO} caracteres`;
+  if (/^Tiene \d+ etiquetas/.test(m))
+    return `Más de ${ETIQUETAS_POR_PRODUCTO} etiquetas`;
+  return m || "Sin motivo";
+};
+
+/** Los motivos de lo que no se cargó, agrupados y de más a menos frecuente. */
+export const agruparMotivos = (
+  noCargadas: readonly { motivo: string | null }[],
+): { motivo: string; filas: number }[] => {
+  const cuenta = new Map<string, number>();
+  for (const { motivo } of noCargadas) {
+    const grupo = grupoDeMotivo(motivo);
+    cuenta.set(grupo, (cuenta.get(grupo) ?? 0) + 1);
+  }
+  return [...cuenta.entries()]
+    .map(([motivo, filas]) => ({ motivo, filas }))
+    .sort((a, b) => b.filas - a.filas || a.motivo.localeCompare(b.motivo));
 };
 
 /** Las filas de datos de lo que no se cargó, con su motivo, para el CSV de «no cargados». */

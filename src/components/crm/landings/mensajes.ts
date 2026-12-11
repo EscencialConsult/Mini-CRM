@@ -346,7 +346,7 @@ export const mensajesLandings = {
         "Al cliente (nuevo o ya existente) se le suman las etiquetas %{names}.",
       tags: "Etiquetas",
       tags_hint:
-        "Sirven para reconocer de qué campaña vino cada cliente. Se crean escribiéndolas.",
+        "Sirven para reconocer de qué campaña vino cada cliente. Se crean escribiéndolas. Si la landing tiene carrito, además cada producto que pidan suma las etiquetas que tenga en Productos.",
       tags_label: "Etiquetas para los clientes de esta landing",
       when_today: "hoy",
       when_days:

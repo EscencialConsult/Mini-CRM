@@ -110,9 +110,12 @@ const RESOURCES: Record<string, ResourceConfig> = {
       // Grant de columna en 20261204100000; la base los recorta (vacío = null)
       "codigo_barras",
       "codigo",
+      // Grant de columna en 20261211100000: la base las normaliza (sin repetidas, hasta 10)
+      "etiquetas",
     ],
-    // `busqueda` de productos_resumen incluye los dos códigos
+    // `busqueda` de productos_resumen incluye los dos códigos y los nombres de las etiquetas
     busqueda: "sin_tildes",
+    listas: ["etiquetas"],
   },
   // Stock: cuánto hay de cada producto y sus movimientos. Solo lectura: se escriben con
   // las funciones stock_registrar / stock_configurar y el descuento automático de las ventas

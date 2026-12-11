@@ -5,6 +5,7 @@ import { NumberInput } from "@/components/admin/number-input";
 import { TextInput } from "@/components/admin/text-input";
 
 import { plural } from "../domain/format";
+import { EtiquetasInput } from "../etiquetas/EtiquetasInput";
 import type { Producto } from "../domain/types";
 import { DeleteRecordButton } from "../shared/DeleteRecordButton";
 import { GuardarCon } from "../shared/RecordForm";
@@ -67,7 +68,7 @@ export const ProductoFormDialog = ({
       descripcion="Nombre y precio de lista; el precio se puede ajustar en cada oportunidad."
       descripcionEditar={usoDe}
       mensajeGuardado="Producto guardado"
-      defaultValues={{ precio: 0, activo: true }}
+      defaultValues={{ precio: 0, activo: true, etiquetas: [] }}
       size="md"
       onClose={onClose}
       onSaved={alTerminar}
@@ -102,11 +103,13 @@ export const ProductoFormDialog = ({
       <TextInput
         source="nombre"
         label="Nombre"
+        helperText="Hasta 80 caracteres. No puede haber dos productos con el mismo nombre (mayúsculas y espacios de más no cuentan)."
         validate={[required(), maxLength(80)]}
       />
       <NumberInput
         source="precio"
         label="Precio de lista (ARS)"
+        helperText="En pesos. Es el precio que se cobra en la landing y en los pedidos."
         min={0}
         step={0.01}
         validate={[required(), minValue(0, "El precio no puede ser negativo")]}
@@ -115,7 +118,7 @@ export const ProductoFormDialog = ({
         <TextInput
           source="codigo_barras"
           label="Código de barras"
-          helperText="Para buscarlo con el lector de códigos y cruzarlo con el recuento"
+          helperText="Hasta 40 caracteres. Para el lector de códigos y el recuento."
           parse={codigoONulo}
           validate={validarCodigo}
           autoComplete="off"
@@ -123,12 +126,16 @@ export const ProductoFormDialog = ({
         <TextInput
           source="codigo"
           label="Código interno"
-          helperText="Para buscarlo con el lector de códigos y cruzarlo con el recuento"
+          helperText="Hasta 40 caracteres (SKU o código de tu sistema)."
           parse={codigoONulo}
           validate={validarCodigo}
           autoComplete="off"
         />
       </div>
+      <EtiquetasInput
+        label="Etiquetas del producto"
+        helperText="Quien pida este producto por una landing o por WhatsApp recibe estas etiquetas en su ficha de cliente (hasta 10). Después las filtrás desde Clientes. Cambiarlas acá no re-etiqueta pedidos anteriores."
+      />
       <TextInput
         source="descripcion"
         label="Descripción"
