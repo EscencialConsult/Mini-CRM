@@ -4,156 +4,168 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
 <title>Mensajes de WhatsApp de El Turquito</title>
+<link rel="icon" href="https://dzabqnznnotkztrdextl.supabase.co/storage/v1/object/public/marcas/12/7935dba9-5f0d-434d-ae7c-6c7e97a5094c.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+/* Marca El Turquito: rojo, blanco y negro, esquinas redondeadas como su sonrisa. */
 :root {
-  --bg: #f1f4f3; --surface: #ffffff; --ink: #14211d; --muted: #4f605a; --line: #d3ddd9;
-  --accent: #0f6b57; --accent-ink: #ffffff; --accent-soft: #e0f0eb;
-  --mkt: #8f4306; --mkt-soft: #fbeedd; --warn: #a3270f; --warn-soft: #fbe5e0;
-  --chat-bg: #efeae2; --bubble: #d9fdd3; --bubble-ink: #111b21; --bubble-btn: #0a7d6b; --var: #fff3a3;
+  color-scheme: light;
+  --rojo: #d90000; --rojo-vivo: #fe0000; --rojo-suave: #fdeaea;
+  --negro: #151515; --ink: #1d1a1a; --muted: #5c5555; --line: #e6dfd8; --bg: #faf6f0; --surface: #ffffff;
+  --ok: #1b6e3c; --ok-suave: #e5f3ea; --warn: #b00020; --warn-suave: #fde7ea;
+  --amarillo: #fff3a3; --aviso: #8a4b00; --aviso-suave: #fff1dc;
+  --chat-bg: #efeae2; --bubble: #d9fdd3; --bubble-ink: #111b21; --bubble-btn: #0a7d6b;
   --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --font-body: "Public Sans", "Segoe UI", system-ui, sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d1412; --surface: #151f1c; --ink: #e8efec; --muted: #a3b5ae; --line: #2a3a34;
-    --accent: #3fbf9f; --accent-ink: #04130f; --accent-soft: #163a31;
-    --mkt: #f0a35c; --mkt-soft: #3a2713; --warn: #ff9a85; --warn-soft: #3b1a14;
-    --chat-bg: #0b141a; --bubble: #005c4b; --bubble-ink: #e9edef; --bubble-btn: #53bdeb; --var: #6b5d00;
-    color-scheme: dark;
-  }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--font-body); -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
-h1, h2, h3 { font-family: var(--font-display); margin: 0; line-height: 1.2; text-wrap: balance; }
-h1 { font-size: clamp(1.8rem, 6vw, 2.4rem); }
-h2 { font-size: 1.5rem; }
-h3 { font-size: 1.1rem; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; line-height: 1.15; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: clamp(1.9rem, 7vw, 2.7rem); font-weight: 800; }
+h2 { font-size: 1.55rem; font-weight: 800; }
+h3 { font-size: 1.12rem; font-weight: 700; }
 p, li, dd, label, small, .cuando { margin: 0; text-wrap: pretty; }
 .muted { color: var(--muted); }
-.small { font-size: 0.9rem; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.small { font-size: 0.92rem; }
+:focus-visible { outline: 3px solid var(--negro); outline-offset: 2px; border-radius: 6px; }
 h1:focus, h2:focus { outline: none; }
 
-.app { max-width: 720px; margin: 0 auto; padding: 18px 16px 130px; display: flex; flex-direction: column; gap: 22px; }
-.marca { display: flex; align-items: center; gap: 10px; font: 700 1rem var(--font-display); }
-.marca i { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: inline-block; position: relative; }
-.marca i::after { content: ""; position: absolute; left: 8px; top: 7px; width: 10px; height: 8px; border: 2px solid var(--accent-ink); border-radius: 4px; }
+/* Cabecera de marca */
+.cabecera { background: var(--negro); color: #fff; }
+.cabecera > div { max-width: 720px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; gap: 12px; }
+.cabecera b { font: 800 1.15rem var(--font-display); }
+.cabecera span { font-size: 0.9rem; opacity: .8; }
+.logo { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: var(--rojo-vivo); flex: none; display: grid; place-items: center; position: relative; color: #fff; font: 800 1.5rem var(--font-display); }
+.logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.16); }
+.logo.grande { width: 96px; height: 96px; font-size: 3rem; }
+
+.app { max-width: 720px; margin: 0 auto; padding: 22px 16px 140px; display: flex; flex-direction: column; gap: 24px; }
 
 /* Pasos */
 .pasos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.pasos li { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--muted); text-align: center; }
-.pasos .bolita { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 700 0.95rem var(--font-display); border: 2px solid var(--line); background: var(--surface); }
-.pasos li.actual { color: var(--ink); font-weight: 600; }
-.pasos li.actual .bolita { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.pasos li.hecho .bolita { border-color: var(--accent); color: var(--accent); }
+.pasos li { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.84rem; color: var(--muted); text-align: center; }
+.pasos .bolita { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font: 800 1rem var(--font-display); border: 2px solid var(--line); background: var(--surface); }
+.pasos li.actual { color: var(--ink); font-weight: 700; }
+.pasos li.actual .bolita { background: var(--rojo); border-color: var(--rojo); color: #fff; }
+.pasos li.hecho .bolita { background: var(--negro); border-color: var(--negro); color: #fff; }
 .pasos li.hecho .bolita::before { content: "✓"; }
 .pasos li.hecho .bolita span { display: none; }
 
-.paso { display: flex; flex-direction: column; gap: 18px; }
-.lead { font-size: 1.1rem; }
-.guia { background: var(--accent-soft); border-radius: 14px; padding: 14px 16px; display: grid; gap: 4px; }
-.guia strong { color: var(--accent); }
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 16px; }
-.campos { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+.paso { display: flex; flex-direction: column; gap: 20px; }
+.lead { font-size: 1.12rem; }
+.paraque { background: var(--rojo-suave); border-left: 5px solid var(--rojo); border-radius: 12px; padding: 14px 16px; display: grid; gap: 4px; }
+.paraque strong { color: var(--rojo); font-family: var(--font-display); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px; display: grid; gap: 16px; }
+.campos { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
 label.campo { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
-label.campo small { font-weight: 400; color: var(--muted); font-size: 0.9rem; }
-label.campo .req { color: var(--warn); font-weight: 400; font-size: 0.9rem; }
+label.campo small { font-weight: 400; color: var(--muted); font-size: 0.92rem; }
+label.campo .req { color: var(--warn); font-weight: 400; font-size: 0.92rem; }
 label.campo.error input, label.campo.error select { border-color: var(--warn); }
 input[type=text], input[type=tel], select, textarea {
-  width: 100%; min-height: 50px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px;
-  background: var(--bg); color: var(--ink); font: 400 1rem var(--font-body);
+  width: 100%; min-height: 52px; padding: 11px 14px; border: 2px solid var(--line); border-radius: 14px;
+  background: #fff; color: var(--ink); font: 400 1rem var(--font-body);
 }
 textarea { resize: vertical; line-height: 1.5; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--negro); outline-offset: 1px; border-color: var(--negro); }
 
-button.btn, a.btn { min-height: 50px; padding: 10px 22px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 600 1rem var(--font-body); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-button.btn:hover, a.btn:hover { border-color: var(--accent); }
-.btn.primario { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.btn.grande { min-height: 56px; padding: 12px 30px; font-size: 1.1rem; }
+button.btn, a.btn { min-height: 52px; padding: 10px 24px; border-radius: 999px; border: 2px solid var(--negro); background: #fff; color: var(--negro); font: 700 1rem var(--font-body); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+button.btn:hover, a.btn:hover { background: var(--bg); }
+.btn.primario { background: var(--rojo); color: #fff; border-color: var(--rojo); }
+.btn.primario:hover { background: #b80000; border-color: #b80000; }
+.btn.grande { min-height: 58px; padding: 12px 34px; font-size: 1.12rem; }
 .btn[disabled] { opacity: .6; cursor: progress; }
 .acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
 /* Bienvenida */
-.hero { display: grid; gap: 14px; }
-.globos { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.tarjeta { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 6px; align-content: start; }
-.tarjeta b { font-family: var(--font-display); font-size: 1.08rem; text-wrap: balance; }
-.num { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font: 700 1rem var(--font-display); margin-bottom: 4px; }
-details.glosario { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 2px 16px; }
-details.glosario summary { min-height: 52px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.hero { display: grid; gap: 16px; justify-items: start; }
+.bloque { display: grid; gap: 12px; }
+.filas { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.fila { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+.num { width: 36px; height: 36px; border-radius: 50%; background: var(--rojo); color: #fff; display: grid; place-items: center; font: 800 1.05rem var(--font-display); }
+.fila b { font-family: var(--font-display); font-size: 1.1rem; display: block; }
+.fila .tiempo { font-size: 0.85rem; color: var(--muted); }
+.lista-ok { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.lista-ok li { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+.lista-ok li::before { content: "✓"; color: var(--ok); font-weight: 800; }
+details.glosario { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 2px 16px; }
 details.glosario dl { margin: 0 0 14px; display: grid; gap: 12px; }
-details.glosario dt { font-weight: 600; }
+details.glosario dt { font-weight: 700; }
 details.glosario dd { margin: 0; color: var(--muted); }
-
-/* Casos */
-.pill { display: inline-flex; font: 600 0.8rem var(--font-body); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
-.pill.util { background: var(--accent-soft); color: var(--accent); }
-.pill.mkt { background: var(--mkt-soft); color: var(--mkt); }
-.pill.rec { border: 1px solid var(--accent); color: var(--accent); }
-.grupo-titulo { display: grid; gap: 4px; margin-top: 10px; }
-.caso { background: var(--surface); border: 2px solid var(--line); border-radius: 16px; padding: 16px; display: grid; gap: 14px; }
-.caso.on { border-color: var(--accent); }
-.caso .t { font: 700 1.15rem var(--font-display); text-wrap: balance; }
-.caso .cuando { color: var(--muted); font-size: 0.95rem; }
-.etiquetas { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
-.chat { background: var(--chat-bg); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
-.chat .rotulo { font-size: 0.78rem; color: var(--muted); }
-.globo { background: var(--bubble); color: var(--bubble-ink); border-radius: 10px 10px 10px 2px; padding: 8px 10px 6px; max-width: 94%; align-self: flex-start; font-size: 0.95rem; line-height: 1.45; box-shadow: 0 1px 1px rgba(0,0,0,.12); overflow-wrap: anywhere; text-wrap: pretty; }
-.globo mark { background: var(--var); color: inherit; border-radius: 3px; padding: 0 2px; }
-.globo .hora { display: block; text-align: right; font-size: 0.7rem; opacity: .6; margin-top: 2px; }
-.chat-botones { display: flex; flex-direction: column; gap: 4px; max-width: 94%; }
-.chat-botones span { background: var(--bubble); color: var(--bubble-btn); text-align: center; border-radius: 8px; padding: 8px; font-weight: 600; font-size: 0.9rem; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
-button.elegir { width: 100%; min-height: 54px; border-radius: 12px; border: 2px solid var(--accent); background: var(--surface); color: var(--accent); font: 700 1.05rem var(--font-body); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; }
-button.elegir[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-button.elegir .tilde { width: 24px; height: 24px; border-radius: 50%; border: 2px solid currentColor; display: grid; place-items: center; font-size: 0.85rem; }
-button.elegir[aria-pressed="true"] .tilde::before { content: "✓"; }
-details.editar { border-top: 1px solid var(--line); padding-top: 4px; }
-details.editar summary { min-height: 50px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--accent); }
-.caso:not(.on) details.editar { display: none; }
-details summary { list-style: none; justify-content: space-between; gap: 10px; }
+details summary { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 700; list-style: none; }
 details summary::-webkit-details-marker { display: none; }
 details summary::after { content: "▾"; font-size: 1.1rem; transition: transform .15s; }
 details[open] > summary::after { transform: rotate(180deg); }
+
+/* Casos */
+.pill { display: inline-flex; font: 700 0.8rem var(--font-body); padding: 3px 11px; border-radius: 999px; white-space: nowrap; }
+.pill.util { background: var(--negro); color: #fff; }
+.pill.mkt { background: var(--aviso-suave); color: var(--aviso); }
+.pill.rec { background: var(--rojo-suave); color: var(--rojo); }
+.grupo-titulo { display: grid; gap: 4px; margin-top: 10px; }
+.caso { background: var(--surface); border: 2px solid var(--line); border-radius: 18px; padding: 16px; display: grid; gap: 14px; }
+.caso.on { border-color: var(--rojo); box-shadow: 0 0 0 1px var(--rojo); }
+.caso .t { font: 800 1.2rem var(--font-display); text-wrap: balance; }
+.caso .cuando { color: var(--muted); font-size: 0.96rem; }
+.etiquetas { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.chat { background: var(--chat-bg); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.chat .rotulo { font-size: 0.8rem; color: #5b5750; }
+.globo { background: var(--bubble); color: var(--bubble-ink); border-radius: 10px 10px 10px 2px; padding: 8px 10px 6px; max-width: 94%; align-self: flex-start; font-size: 0.96rem; line-height: 1.45; box-shadow: 0 1px 1px rgba(0,0,0,.12); overflow-wrap: anywhere; text-wrap: pretty; }
+.globo mark { background: var(--amarillo); color: inherit; border-radius: 3px; padding: 0 2px; }
+.globo .pie { display: block; color: #667781; font-size: 0.8rem; margin-top: 6px; }
+.globo .hora { display: block; text-align: right; font-size: 0.7rem; opacity: .6; margin-top: 2px; }
+.chat-botones { display: flex; flex-direction: column; gap: 4px; max-width: 94%; }
+.chat-botones span { background: var(--bubble); color: var(--bubble-btn); text-align: center; border-radius: 8px; padding: 8px; font-weight: 600; font-size: 0.92rem; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
+button.elegir { width: 100%; min-height: 56px; border-radius: 999px; border: 2px solid var(--rojo); background: #fff; color: var(--rojo); font: 800 1.08rem var(--font-body); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; }
+button.elegir[aria-pressed="true"] { background: var(--rojo); color: #fff; }
+button.elegir .tilde { width: 26px; height: 26px; border-radius: 50%; border: 2px solid currentColor; display: grid; place-items: center; font-size: 0.9rem; }
+button.elegir[aria-pressed="true"] .tilde::before { content: "✓"; }
+details.editar { border-top: 1px solid var(--line); padding-top: 2px; }
+details.editar summary { color: var(--rojo); }
+.caso:not(.on) details.editar { display: none; }
 .editor { display: grid; gap: 14px; padding-bottom: 4px; }
 .vars { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .vars > span { width: 100%; }
-.vars button { min-height: 42px; padding: 4px 14px; border-radius: 999px; border: 1px dashed var(--accent); background: var(--accent-soft); color: var(--accent); font: 600 0.88rem var(--font-body); cursor: pointer; }
-.contador { font-size: 0.85rem; color: var(--muted); text-align: right; }
-.aviso { background: var(--mkt-soft); color: var(--mkt); border-radius: 10px; padding: 10px 14px; font-size: 0.95rem; }
-.aviso.error { background: var(--warn-soft); color: var(--warn); }
+.vars button { min-height: 44px; padding: 4px 14px; border-radius: 999px; border: 2px dashed var(--rojo); background: var(--rojo-suave); color: var(--rojo); font: 700 0.9rem var(--font-body); cursor: pointer; }
+.contador { font-size: 0.86rem; color: var(--muted); text-align: right; }
+.aviso { background: var(--aviso-suave); color: var(--aviso); border-radius: 12px; padding: 10px 14px; font-size: 0.96rem; }
+.aviso.error { background: var(--warn-suave); color: var(--warn); }
 .botones-edit { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 
 /* Envío */
 .lista-elegidos { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.lista-elegidos li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
+.lista-elegidos li { display: grid; gap: 2px; padding: 10px 14px; border-radius: 12px; background: var(--bg); }
 .lista-elegidos b { font-family: var(--font-display); }
 .siguientes { margin: 0; padding-left: 1.3em; display: grid; gap: 8px; }
-.estado { font-weight: 600; }
-.estado.ok { color: var(--accent); }
+.estado { font-weight: 700; }
+.estado.ok { color: var(--ok); }
 .estado.falta { color: var(--warn); }
 .resumen-box { min-height: 240px; font: 0.82rem/1.45 ui-monospace, Consolas, monospace; }
 .gracias { text-align: center; display: grid; gap: 14px; justify-items: center; padding: 28px 8px; }
-.gracias .tilde { width: 68px; height: 68px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 2rem; }
 .gracias p { max-width: 34em; }
 
 .fija { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); z-index: 5; }
 .fija > div { max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
 .fija .resumen-mini { font-size: 0.95rem; color: var(--muted); flex: 1; text-align: center; }
-.fija .resumen-mini strong { color: var(--ink); font-family: var(--font-display); font-size: 1.1rem; }
+.fija .resumen-mini strong { color: var(--rojo); font-family: var(--font-display); font-size: 1.2rem; }
 .fija #b-sig { margin-left: auto; }
 </style>
 </head>
 <body>
-<div class="app">
-  <div class="marca"><i aria-hidden="true"></i><span>El Turquito · WhatsApp</span></div>
+<header class="cabecera">
+  <div>
+    <span class="logo" aria-hidden="true">T<img src="https://dzabqnznnotkztrdextl.supabase.co/storage/v1/object/public/marcas/12/7935dba9-5f0d-434d-ae7c-6c7e97a5094c.jpg" alt="" onerror="this.remove()"></span>
+    <div style="display:grid;line-height:1.2;padding:0"><b>El Turquito</b><span>Mensajes de WhatsApp</span></div>
+  </div>
+</header>
 
+<div class="app">
   <ol class="pasos" id="pasos" aria-label="Pasos" hidden>
     <li><span class="bolita"><span>1</span></span>El negocio</li>
     <li><span class="bolita"><span>2</span></span>Mensajes</li>
@@ -164,23 +176,45 @@ details[open] > summary::after { transform: rotate(180deg); }
   <!-- 0. Bienvenida -->
   <section class="paso" data-paso="0" aria-labelledby="h-0">
     <div class="hero">
-      <h1 id="h-0" tabindex="-1">Mensajes de WhatsApp para los clientes de El Turquito</h1>
-      <p class="lead">WhatsApp solo deja escribirle primero a un cliente con mensajes que Meta aprobó de antemano. Esos mensajes se llaman <strong>plantillas</strong>. Elegí cuáles querés y nosotros pedimos la aprobación.</p>
+      <span class="logo grande" aria-hidden="true">T<img src="https://dzabqnznnotkztrdextl.supabase.co/storage/v1/object/public/marcas/12/7935dba9-5f0d-434d-ae7c-6c7e97a5094c.jpg" alt="" onerror="this.remove()"></span>
+      <h1 id="h-0" tabindex="-1">Armemos los mensajes de WhatsApp de El Turquito</h1>
+      <p class="lead">Esta página es para que nos cuentes cómo querés hablar con tus clientes por WhatsApp. Con tus respuestas preparamos los mensajes y los mandamos a aprobar a Meta, la empresa dueña de WhatsApp.</p>
       <div class="acciones"><button type="button" class="btn primario grande" id="b-empezar">Empezar</button></div>
       <p class="small muted">Tarda unos 10 minutos. No se envía nada a ningún cliente desde esta página.</p>
     </div>
-    <div class="chat" aria-label="Ejemplo de plantilla">
-      <span class="rotulo">Así recibe un cliente una plantilla en su celular</span>
-      <div class="globo">Hola <mark>María</mark>, tu pedido #<mark>1042</mark> está en camino. Llega aproximadamente a las <mark>14:30</mark>.<span class="hora">10:42</span></div>
-      <span class="rotulo">Lo amarillo es el «dato variable»: cambia en cada mensaje.</span>
+
+    <div class="bloque">
+      <h2>¿Por qué hace falta?</h2>
+      <p>Cuando un cliente te escribe, podés contestarle libremente durante 24 horas. Pasado ese tiempo, o para escribirle vos primero (avisarle que su pedido salió, mandarle las ofertas), WhatsApp solo permite usar <strong>mensajes preparados y aprobados de antemano</strong>. Esos mensajes se llaman <strong>plantillas</strong>.</p>
+      <div class="chat" aria-label="Ejemplo de plantilla">
+        <span class="rotulo">Así recibe un cliente una plantilla</span>
+        <div class="globo">Hola <mark>María</mark>, tu pedido #<mark>1042</mark> está en camino. Llega aproximadamente a las <mark>14:30</mark>.<span class="hora">10:42</span></div>
+        <span class="rotulo">Lo amarillo cambia en cada mensaje: se llama «dato variable».</span>
+      </div>
     </div>
-    <h2>Cómo funciona</h2>
-    <div class="globos">
-      <div class="tarjeta"><span class="num">1</span><b>Elegís los mensajes</b><span class="muted">Marcás los que les sirven. Si querés, cambiás el texto.</span></div>
-      <div class="tarjeta"><span class="num">2</span><b>Respondés unas preguntas</b><span class="muted">Si no sabés alguna, la dejás en blanco.</span></div>
-      <div class="tarjeta"><span class="num">3</span><b>Nosotros los cargamos en Meta</b><span class="muted">Meta revisa cada plantilla. Puede tardar hasta 24 horas y puede pedir cambios.</span></div>
+
+    <div class="bloque">
+      <h2>Qué vas a completar</h2>
+      <ol class="filas">
+        <li class="fila"><span class="num">1</span><div><b>El negocio</b><span class="tiempo">1 minuto</span><p>Tu nombre y cómo les hablan a los clientes.</p></div></li>
+        <li class="fila"><span class="num">2</span><div><b>Los mensajes</b><span class="tiempo">5 minutos</span><p>Elegís cuáles te sirven y, si querés, cambiás el texto. Cada uno se ve como lo recibe el cliente.</p></div></li>
+        <li class="fila"><span class="num">3</span><div><b>Unas preguntas</b><span class="tiempo">3 minutos</span><p>Sobre pedidos, horarios y permisos. Si no sabés alguna, la dejás en blanco.</p></div></li>
+        <li class="fila"><span class="num">4</span><div><b>Revisar y enviar</b><span class="tiempo">1 minuto</span><p>Ves todo junto y lo mandás con un botón.</p></div></li>
+      </ol>
     </div>
-    <div class="guia"><strong>Podés cortar y seguir después</strong><span>Lo que escribas queda guardado en este navegador. Si volvés a abrir este link desde el mismo teléfono, seguís donde dejaste.</span></div>
+
+    <div class="bloque">
+      <h2>Qué pasa después</h2>
+      <ul class="lista-ok">
+        <li>Nosotros revisamos tus respuestas y ajustamos los textos para que Meta los acepte.</li>
+        <li>Cargamos las plantillas en Meta. Cada una puede tardar hasta 24 horas y Meta puede pedir cambios o rechazarla.</li>
+        <li>Con las aprobadas, definimos juntos cuáles se usan en el sistema y cómo.</li>
+      </ul>
+    </div>
+
+    <div class="paraque"><strong>Tené a mano, si lo tenés</strong><span>Horarios de atención y de entrega, medios de pago y el link de tu catálogo o página de pedidos. Si algo no lo tenés, no pasa nada.</span></div>
+    <div class="paraque"><strong>Podés cortar y seguir después</strong><span>Lo que escribas queda guardado en este navegador. Si volvés a abrir este link desde el mismo teléfono, seguís donde dejaste.</span></div>
+
     <details class="glosario">
       <summary>Palabras que vas a ver</summary>
       <dl>
@@ -192,12 +226,13 @@ details[open] > summary::after { transform: rotate(180deg); }
         <div><dt>Meta</dt><dd>La empresa dueña de WhatsApp. Es quien revisa y aprueba o rechaza cada plantilla.</dd></div>
       </dl>
     </details>
+    <div class="acciones"><button type="button" class="btn primario grande" id="b-empezar-2">Empezar</button></div>
   </section>
 
   <!-- 1. El negocio -->
   <section class="paso" data-paso="1" hidden aria-labelledby="h-1">
     <h2 id="h-1" tabindex="-1">Contanos sobre el negocio</h2>
-    <p class="muted">Con esto escribimos los mensajes con el tono de El Turquito y sabemos con quién hablar si hay una duda.</p>
+    <div class="paraque"><strong>Para qué te lo pedimos</strong><span>Para escribir los mensajes con el tono de El Turquito y saber con quién hablar si tenemos una duda.</span></div>
     <div class="panel">
       <div class="campos">
         <label class="campo" for="d-negocio">Nombre del negocio
@@ -235,11 +270,9 @@ details[open] > summary::after { transform: rotate(180deg); }
   <!-- 2. Mensajes -->
   <section class="paso" data-paso="2" hidden aria-labelledby="h-2">
     <h2 id="h-2" tabindex="-1">Elegí los mensajes que les sirven</h2>
-    <div class="guia">
-      <strong>Cómo se hace</strong>
-      <span>En cada mensaje tocá «Elegir este mensaje». Si querés cambiar el texto, aparece la opción «Cambiar el texto». Los que no elijas quedan afuera.</span>
-    </div>
-    <p class="muted">Estos son ejemplos para que te sea fácil decidir. Lo que se pueda automatizar desde el sistema lo coordinamos juntos después de que Meta apruebe las plantillas.</p>
+    <div class="paraque"><strong>Para qué es este paso</strong><span>Cada mensaje que elijas se convierte en una plantilla que enviamos a Meta para su aprobación. Los que no elijas quedan afuera.</span></div>
+    <div class="paraque"><strong>Cómo se hace</strong><span>En cada mensaje tocá «Elegir este mensaje». Si querés cambiar el texto, aparece la opción «Cambiar el texto». Si dudás, tocá «Elegir los recomendados».</span></div>
+    <p class="muted">Son ejemplos para que te sea fácil decidir. Qué mensajes se envían solos desde el sistema lo definimos juntos después de que Meta apruebe las plantillas.</p>
     <div class="acciones">
       <button type="button" class="btn" id="b-recomendadas">Elegir los recomendados</button>
       <button type="button" class="btn" id="b-ninguna">Quitar todos</button>
@@ -250,7 +283,7 @@ details[open] > summary::after { transform: rotate(180deg); }
   <!-- 3. Preguntas -->
   <section class="paso" data-paso="3" hidden aria-labelledby="h-3">
     <h2 id="h-3" tabindex="-1">Unas preguntas para dejar todo bien</h2>
-    <p class="muted">Respondé lo que sepas. Lo que no sepas, dejalo en blanco o elegí «No sé».</p>
+    <div class="paraque"><strong>Para qué te lo pedimos</strong><span>Con esto sabemos cuántos mensajes manejan, si ya tienen permiso para mandar ofertas y qué datos poner en cada texto. Lo que no sepas, dejalo en blanco o elegí «No sé».</span></div>
     <div class="panel" id="preguntas"></div>
   </section>
 
@@ -291,7 +324,7 @@ details[open] > summary::after { transform: rotate(180deg); }
       </div>
     </div>
     <div class="gracias" id="vista-gracias" hidden>
-      <div class="tilde" aria-hidden="true">✓</div>
+      <span class="logo grande" aria-hidden="true">T<img src="https://dzabqnznnotkztrdextl.supabase.co/storage/v1/object/public/marcas/12/7935dba9-5f0d-434d-ae7c-6c7e97a5094c.jpg" alt="" onerror="this.remove()"></span>
       <h2 id="h-gracias" tabindex="-1">Recibimos tus respuestas</h2>
       <p class="muted">Las vamos a revisar para preparar las plantillas. Si necesitamos aclarar algo, nos comunicamos con la persona que completó el formulario.</p>
       <button type="button" class="btn" id="b-editar">Volver a editar</button>
@@ -319,6 +352,7 @@ details[open] > summary::after { transform: rotate(180deg); }
   <input type="text" name="contacto">
   <input type="text" name="mensajes_elegidos">
   <textarea name="resumen"></textarea>
+  <textarea name="plantillas_json"></textarea>
 </form>
 
 <script>
@@ -329,9 +363,11 @@ details[open] > summary::after { transform: rotate(180deg); }
   var ENVIO = "/formulario-plantillas-turquito.html";
   var LIMITE_CUERPO = 1024;
   var LIMITE_BOTON = 25;
+  var IDIOMA = "es_AR";
+  var PIE_BAJA = "Respondé BAJA para no recibir más";
   var PASOS = 5; // 0 bienvenida + 4
 
-  // Datos que cambian en cada mensaje. «ej» es el ejemplo que ve Meta al revisar.
+  // Datos que cambian en cada mensaje. «ej» es el ejemplo que Meta exige al revisar cada plantilla.
   var VARS = {
     nombre: { ej: "María", que: "Nombre del cliente" },
     pedido: { ej: "1042", que: "Número de pedido" },
@@ -374,7 +410,7 @@ details[open] > summary::after { transform: rotate(180deg); }
     { id: "bienvenida_permiso", grupo: "mkt", rec: true, titulo: "Pedir permiso para mandar novedades", cuando: "La primera vez que alguien compra o escribe. Sin este permiso no se pueden mandar ofertas.",
       texto: "Hola {{nombre}}, soy de El Turquito. ¿Querés recibir por WhatsApp nuestras ofertas y novedades? Podés darte de baja cuando quieras.", botones: ["Sí, quiero", "No, gracias"] },
     { id: "ofertas_de_la_semana", grupo: "mkt", rec: true, titulo: "Ofertas de la semana", cuando: "Una vez por semana, a quienes aceptaron recibir novedades.",
-      texto: "Hola {{nombre}}, estas son las ofertas de la semana en El Turquito: {{oferta}}. Válidas hasta el {{fecha}}.", botones: ["Quiero hacer un pedido", "No recibir más"] },
+      texto: "Hola {{nombre}}, estas son las ofertas de la semana en El Turquito: {{oferta}}. Válidas hasta el {{fecha}}.", botones: ["Quiero hacer un pedido"] },
     { id: "mercaderia_fresca", grupo: "mkt", rec: false, titulo: "Llegó mercadería fresca", cuando: "Cuando entra verdura, fruta o fiambre de temporada.",
       texto: "Hola {{nombre}}, hoy llegó {{producto}} fresco a {{precio}}. ¿Te lo sumamos a tu pedido?", botones: ["Sí, sumalo", "No, gracias"] },
     { id: "volver_a_pedir", grupo: "mkt", rec: false, titulo: "Hace tiempo que no pedís", cuando: "A clientes que no compran hace un mes o más.",
@@ -422,7 +458,7 @@ details[open] > summary::after { transform: rotate(180deg); }
 
   // Une las dos últimas palabras con un espacio fijo para que ninguna línea termine con una palabra sola.
   function sinHuerfanas(raiz) {
-    $$("p, dd, dt, small, h1, h2, h3, .cuando, .tarjeta span.muted, .tarjeta b, .guia span, .t, .rotulo, li, summary", raiz).forEach(function (el) {
+    $$("p, dd, dt, small, h1, h2, h3, .cuando, .paraque span, .fila b, .fila .tiempo, .t, .rotulo, li, summary", raiz).forEach(function (el) {
       if (el.children.length || el.hasAttribute("data-nb")) return;
       var txt = el.textContent.trim();
       var m = /^([\s\S]*\S) (\S+)$/.exec(txt);
@@ -447,19 +483,25 @@ details[open] > summary::after { transform: rotate(180deg); }
       return VARS[v] ? "<mark>" + esc(VARS[v].ej) + "</mark>" : "<mark>{{" + v + "}}</mark>";
     }).replace(/\n/g, "<br>");
   }
+  // El texto que se manda a Meta no lleva espacios entre llaves.
+  function limpio(texto) { return texto.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, "{{$1}}").trim(); }
 
   // Avisos que evitan rechazos de Meta o cambios de categoría.
   function avisosDe(c) {
     var out = [], t = c.texto;
-    var desconocidas = variablesDe(t).filter(function (v) { return !VARS[v]; });
+    var vs = variablesDe(t);
+    var desconocidas = vs.filter(function (v) { return !VARS[v]; });
     if (desconocidas.length) out.push({ error: true, t: "«{{" + desconocidas[0] + "}}» no está en la lista de datos. Agregá los datos con los botones de «Cambiar el texto»." });
     if (!t.trim()) out.push({ error: true, t: "El mensaje no puede quedar vacío." });
     if (t.length > LIMITE_CUERPO) out.push({ error: true, t: "El texto pasa el máximo de " + LIMITE_CUERPO + " caracteres que acepta WhatsApp." });
     if (c.botones.some(function (b) { return b.length > LIMITE_BOTON; })) out.push({ error: true, t: "Un botón pasa los " + LIMITE_BOTON + " caracteres." });
     if (/^\s*\{\{|\}\}\s*$/.test(t)) out.push({ error: true, t: "WhatsApp no deja empezar ni terminar el mensaje con un dato variable. Agregá una palabra antes o después." });
+    if (/\}\}\s*\{\{/.test(t)) out.push({ error: true, t: "Hay dos datos pegados. Poné una palabra entre ellos, por ejemplo «{{nombre}}, pedido {{pedido}}»." });
     if (c.def.grupo === "util" && /(oferta|descuento|promo|2x1|gratis|aprovech)/i.test(t)) {
       out.push({ error: false, t: "Este mensaje habla de ofertas. Meta puede tratarlo como marketing o rechazarlo si es un aviso de pedido." });
     }
+    var cant = (t.match(/\{\{/g) || []).length;
+    if (cant && t.length / cant < 25) out.push({ error: false, t: "Hay muchos datos para un texto tan corto. Meta puede rechazarlo: agregá más palabras o quitá algún dato." });
     return out;
   }
 
@@ -467,10 +509,10 @@ details[open] > summary::after { transform: rotate(180deg); }
     var c = caso(id), card = $('[data-caso="' + id + '"]');
     if (!card) return;
     card.classList.toggle("on", c.on);
-    var b = $("button.elegir", card);
-    b.setAttribute("aria-pressed", c.on ? "true" : "false");
+    $("button.elegir", card).setAttribute("aria-pressed", c.on ? "true" : "false");
     $(".elegir-txt", card).textContent = c.on ? "Elegido" : "Elegir este mensaje";
-    $(".globo-txt", card).innerHTML = conEjemplos(c.texto) + '<span class="hora">10:42</span>';
+    var pie = c.def.grupo === "mkt" ? '<span class="pie">' + esc(PIE_BAJA) + "</span>" : "";
+    $(".globo-txt", card).innerHTML = conEjemplos(c.texto) + pie + '<span class="hora">10:42</span>';
     $(".chat-botones", card).innerHTML = c.botones.filter(Boolean).map(function (x) { return "<span>" + esc(x) + "</span>"; }).join("");
     $(".contador", card).textContent = c.texto.length + " de " + LIMITE_CUERPO + " caracteres";
     $(".avisos", card).innerHTML = avisosDe(c).map(function (a) { return '<p class="aviso' + (a.error ? " error" : "") + '">' + esc(a.t) + "</p>"; }).join("");
@@ -479,7 +521,7 @@ details[open] > summary::after { transform: rotate(180deg); }
   function armarCasos() {
     var titulos = {
       util: ["Avisos de un pedido", "Para cuando el cliente ya hizo un pedido y queremos contarle cómo va. Meta los trata como mensajes de «utilidad»."],
-      mkt: ["Novedades y ofertas", "Solo se pueden mandar a clientes que aceptaron recibirlas. Meta los trata como «marketing»."]
+      mkt: ["Novedades y ofertas", "Solo se pueden mandar a clientes que aceptaron recibirlas. Meta los trata como «marketing». Al pie de cada uno agregamos «" + PIE_BAJA + "»."]
     };
     var html = "", grupoActual = "";
     CASOS.forEach(function (d) {
@@ -529,6 +571,24 @@ details[open] > summary::after { transform: rotate(180deg); }
   function elegidas() { return CASOS.filter(function (d) { return caso(d.id).on; }); }
   function conErrores() { return elegidas().filter(function (d) { return avisosDe(caso(d.id)).some(function (a) { return a.error; }); }); }
 
+  // Plantillas listas para cargar en Meta (ver scripts/plantillas-formulario-a-meta.mjs).
+  function plantillasJson() {
+    return JSON.stringify(elegidas().map(function (d) {
+      var c = caso(d.id), cuerpo = limpio(c.texto);
+      return {
+        nombre: d.id,
+        categoria: d.grupo === "util" ? "UTILITY" : "MARKETING",
+        idioma: IDIOMA,
+        cuerpo: cuerpo,
+        variables: variablesDe(cuerpo).map(function (v) { return { nombre: v, ejemplo: VARS[v] ? VARS[v].ej : "", descripcion: VARS[v] ? VARS[v].que : "" }; }),
+        botones: c.botones.map(function (b) { return b.trim(); }).filter(Boolean),
+        pie: d.grupo === "mkt" ? PIE_BAJA : "",
+        nota: c.nota,
+        textoModificado: cuerpo !== limpio(d.texto)
+      };
+    }));
+  }
+
   function resumenTexto() {
     var d = estado.datos, L = [];
     L.push("PLANTILLAS DE WHATSAPP · " + (d.negocio || "El Turquito"));
@@ -541,12 +601,13 @@ details[open] > summary::after { transform: rotate(180deg); }
     el.forEach(function (def, i) {
       var c = caso(def.id);
       L.push("");
-      L.push((i + 1) + ") " + def.titulo + " [" + def.id + "] · " + (def.grupo === "util" ? "Utilidad" : "Marketing"));
-      L.push("Texto: " + c.texto);
+      L.push((i + 1) + ") " + def.titulo + " · nombre: " + def.id + " · " + (def.grupo === "util" ? "UTILITY" : "MARKETING") + " · idioma " + IDIOMA);
+      L.push("Texto: " + limpio(c.texto) + (limpio(c.texto) !== limpio(def.texto) ? "  [TEXTO MODIFICADO]" : ""));
       var vs = variablesDe(c.texto);
       if (vs.length) L.push("Datos: " + vs.map(function (v) { return "{{" + v + "}} = " + (VARS[v] ? VARS[v].que + " (ej. " + VARS[v].ej + ")" : "?"); }).join("; "));
       var bots = c.botones.filter(Boolean);
       if (bots.length) L.push("Botones: " + bots.join(" | "));
+      if (def.grupo === "mkt") L.push("Pie: " + PIE_BAJA);
       if (c.nota) L.push("Nota: " + c.nota);
     });
     L.push("");
@@ -632,6 +693,7 @@ details[open] > summary::after { transform: rotate(180deg); }
     f.elements["contacto"].value = d.contacto || "";
     f.elements["mensajes_elegidos"].value = elegidas().map(function (x) { return x.id; }).join(", ");
     f.elements["resumen"].value = resumenTexto();
+    f.elements["plantillas_json"].value = plantillasJson();
     var cuerpo = new URLSearchParams(new FormData(f)).toString();
     btn.disabled = true; msg.textContent = "Enviando…"; $("#plan-b").style.display = "none";
     fetch(ENVIO, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: cuerpo })
@@ -700,6 +762,7 @@ details[open] > summary::after { transform: rotate(180deg); }
     });
 
     $("#b-empezar").addEventListener("click", function () { irAPaso(1); });
+    $("#b-empezar-2").addEventListener("click", function () { irAPaso(1); });
     $("#b-sig").addEventListener("click", siguiente);
     $("#b-atras").addEventListener("click", function () { irAPaso(estado.paso - 1); });
     $("#b-recomendadas").addEventListener("click", function () { CASOS.forEach(function (d) { setCaso(d.id, { on: d.rec }); pintarCaso(d.id); }); actualizarResumen(); mostrarError(""); });
