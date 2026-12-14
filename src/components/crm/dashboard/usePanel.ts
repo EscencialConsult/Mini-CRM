@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type {
   EmbudoEtapa,
   PanelIndicadores,
+  PanelPedidos,
   VentasPorMes,
 } from "../domain/types";
 import { useCrmDataProvider } from "../providers/dataProvider";
@@ -44,6 +45,19 @@ export const useEmbudo = () => {
   return useQuery({
     queryKey: ["panel", "embudo"],
     queryFn: () => dataProvider.rpc<EmbudoEtapa[]>("panel_embudo"),
+    staleTime: TREINTA_SEGUNDOS,
+  });
+};
+
+export const usePedidosPanel = ({ desde, hasta }: RangoFechas) => {
+  const dataProvider = useCrmDataProvider();
+  return useQuery({
+    queryKey: ["panel", "pedidos", desde, hasta],
+    queryFn: () =>
+      dataProvider.rpc<PanelPedidos>("panel_pedidos", {
+        p_desde: desde,
+        p_hasta: hasta,
+      }),
     staleTime: TREINTA_SEGUNDOS,
   });
 };

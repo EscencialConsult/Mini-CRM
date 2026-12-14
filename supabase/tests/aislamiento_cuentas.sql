@@ -595,7 +595,7 @@ declare
     'usuario_activo', 'es_administrador', 'mi_cuenta', 'cuenta_principal', 'es_plataforma', 'cuenta_actual',
     'tiene_modulo', 'pedido_cambiar_estado', 'landing_publicar', 'landing_despublicar',
     'asistente_consumir', 'clave_cambiada',
-    'panel_indicadores', 'panel_ventas_por_mes', 'panel_embudo', 'recordatorios_conteo',
+    'panel_indicadores', 'panel_ventas_por_mes', 'panel_embudo', 'panel_pedidos', 'recordatorios_conteo',
     'reprogramar_actividades', 'cambiar_responsables_actividades', 'landing_estadisticas', 'landings_indicadores',
     'ventas_reporte', 'armar_lineas', 'normalizar_busqueda', 'clientes_marcar_acepta_whatsapp', 'stock_configurar', 'stock_registrar', 'stock_cargar', 'stock_resumen_general',
     'stock_recontar', 'whatsapp_mensajes_leer', 'whatsapp_mensajes_guardar', 'cuenta_marca_guardar',
@@ -2098,15 +2098,15 @@ begin
   insert into public.productos (cuenta_id, nombre, precio) values (a, 'Rec 6', 60) returning id into r6;
   insert into public.productos (cuenta_id, nombre, precio) values (b, 'Rec B', 5) returning id into rb;
 
-  -- Las vistas: columnas de siempre en el mismo orden, los códigos y las etiquetas (20261211100000) al final y la búsqueda los incluye
+  -- Las vistas: columnas de siempre en el mismo orden, los códigos y las etiquetas (20261211100000) al final, luego el vencimiento (20261214100000), y la búsqueda los incluye
   select string_agg(attname, ',' order by attnum) into cols from pg_attribute
     where attrelid = 'public.productos_resumen'::regclass and attnum > 0 and not attisdropped;
-  if cols <> 'id,nombre,descripcion,precio,activo,creado_en,actualizado_en,creado_por,actualizado_por,oportunidades,creado_por_nombre,actualizado_por_nombre,busqueda,pedidos,codigo_barras,codigo,etiquetas' then
+  if cols <> 'id,nombre,descripcion,precio,activo,creado_en,actualizado_en,creado_por,actualizado_por,oportunidades,creado_por_nombre,actualizado_por_nombre,busqueda,pedidos,codigo_barras,codigo,etiquetas,vence_en' then
     raise exception 'FALLO: columnas de productos_resumen: %', cols;
   end if;
   select string_agg(attname, ',' order by attnum) into cols from pg_attribute
     where attrelid = 'public.stock_resumen'::regclass and attnum > 0 and not attisdropped;
-  if cols <> 'id,nombre,precio,activo,controla_stock,stock_minimo,stock_actual,valor,estado,ultimo_movimiento,busqueda,creado_en,actualizado_en,codigo_barras,codigo' then
+  if cols <> 'id,nombre,precio,activo,controla_stock,stock_minimo,stock_actual,valor,estado,ultimo_movimiento,busqueda,creado_en,actualizado_en,codigo_barras,codigo,vence_en' then
     raise exception 'FALLO: columnas de stock_resumen: %', cols;
   end if;
   if not exists (select 1 from public.productos_resumen where id = r1 and busqueda like '%7791234567890%' and codigo_barras = '7791234567890')

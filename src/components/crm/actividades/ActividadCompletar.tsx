@@ -43,7 +43,14 @@ export const ActividadCompletar = ({ actividad }: { actividad: Actividad }) => {
               notify("No se pudo actualizar la tarea", { type: "error" }),
             // En modo optimista onSuccess corre antes de la respuesta: acá ya se sabe
             onSettled: (_dato, error) => {
-              if (completar && !error) hecho(caja);
+              if (completar && !error) {
+                hecho(caja);
+                if (actividad.repite) {
+                  notify("Tarea completada. La próxima ya quedó programada.", {
+                    type: "info",
+                  });
+                }
+              }
               void refrescar();
             },
           },

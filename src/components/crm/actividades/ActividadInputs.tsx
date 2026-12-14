@@ -9,6 +9,7 @@ import { useCrearClienteRapido } from "../clientes/useCrearClienteRapido";
 import type { Oportunidad, TipoActividad } from "../domain/types";
 import { useModulos } from "../providers/authProvider";
 import { SelectInputOpcional } from "../shared/SelectInputOpcional";
+import { REPETICIONES_TAREA } from "../domain/options";
 import { ResponsablesInput } from "../shared/ResponsablesInput";
 import { SeccionFormulario } from "../shared/SeccionFormulario";
 import { FechaTareaInput } from "./FechaTareaInput";
@@ -75,6 +76,13 @@ export const ActividadInputs = ({ clienteFijo }: ActividadInputsProps) => {
         <SeccionFormulario titulo="Cuándo y quién">
           <FechaTareaInput tipo={tipo ?? "tarea"} />
           <ResponsablesInput />
+          <SelectInputOpcional
+            source="repite"
+            label="Se repite"
+            choices={REPETICIONES_TAREA}
+            emptyText="No se repite"
+            helperText="Al completarla, se crea sola la siguiente."
+          />
         </SeccionFormulario>
       )}
 

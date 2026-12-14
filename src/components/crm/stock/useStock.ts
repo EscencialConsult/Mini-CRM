@@ -23,6 +23,8 @@ export interface ProductoStock extends RaRecord<number> {
   /** Código interno (SKU) y de barras: se muestran para reconocer el producto en el depósito. */
   codigo?: string | null;
   codigo_barras?: string | null;
+  /** Vencimiento de la mercadería («YYYY-MM-DD»); null: no se controla. */
+  vence_en?: string | null;
 }
 
 /** Un movimiento (vista `stock_movimientos_resumen`): cantidad con signo. */

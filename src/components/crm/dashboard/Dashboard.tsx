@@ -13,6 +13,7 @@ import { ObjetivosPanel } from "../objetivos/ObjetivosPanel";
 import { useCrmIdentity } from "../providers/authProvider";
 import { Embudo } from "./Embudo";
 import { Indicadores } from "./Indicadores";
+import { PedidosPanel } from "./PedidosPanel";
 import { PERIODOS, rangoDePeriodo, type PeriodoId } from "./periodos";
 import { Seguimiento } from "./Seguimiento";
 import { VentasPorMes } from "./VentasPorMes";
@@ -93,6 +94,8 @@ const Dashboard = () => {
           <Embudo />
         </div>
       )}
+
+      {tiene("pedidos") && <PedidosPanel rango={rango} />}
 
       {(tiene("actividades") || tiene("clientes")) && <Seguimiento />}
     </div>

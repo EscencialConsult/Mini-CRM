@@ -1,6 +1,7 @@
 import { Archive, ArchiveRestore } from "lucide-react";
 import { maxLength, minValue, required } from "ra-core";
 
+import { DateInput } from "@/components/admin/date-input";
 import { NumberInput } from "@/components/admin/number-input";
 import { TextInput } from "@/components/admin/text-input";
 
@@ -143,6 +144,12 @@ export const ProductoFormDialog = ({
           autoComplete="off"
         />
       </div>
+      <DateInput
+        source="vence_en"
+        label="Vence (opcional)"
+        helperText="Fecha de vencimiento de la mercadería. En Stock aparece en «Por vencer» desde 7 días antes."
+        parse={(valor: string) => valor || null}
+      />
       <EtiquetasInput
         label="Etiquetas del producto"
         helperText="Quien pida este producto por una landing o por WhatsApp recibe estas etiquetas en su ficha de cliente (hasta 10). Después las filtrás desde Clientes. Cambiarlas acá no re-etiqueta pedidos anteriores."

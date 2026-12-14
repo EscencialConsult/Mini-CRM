@@ -7,7 +7,9 @@ export type TipoObjetivo =
   | "ventas_cantidad"
   | "ventas_monto"
   | "clientes_contactados"
-  | "tareas_completadas";
+  | "tareas_completadas"
+  | "pedidos_entregados"
+  | "pedidos_en_horario";
 
 export type PeriodoObjetivo = "diario" | "semanal" | "mensual";
 
@@ -76,6 +78,20 @@ export const TIPOS_OBJETIVO: readonly {
     id: "tareas_completadas",
     name: "Tareas completadas",
     ayuda: "Tareas donde es responsable, marcadas como hechas.",
+    monto: false,
+  },
+  {
+    id: "pedidos_entregados",
+    name: "Pedidos entregados",
+    ayuda:
+      "Pedidos entregados donde figura como quien los armó o los repartió (los de prueba no cuentan).",
+    monto: false,
+  },
+  {
+    id: "pedidos_en_horario",
+    name: "Pedidos entregados en horario",
+    ayuda:
+      "Pedidos con hora pactada que entregó a más tardar a esa hora, como armador o repartidor. Los «para ahora» no cuentan.",
     monto: false,
   },
 ];

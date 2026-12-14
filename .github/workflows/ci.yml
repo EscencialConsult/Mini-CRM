@@ -33,6 +33,9 @@ jobs:
       - name: Migraciones y test de aislamiento
         run: npm run db:test
 
+      - name: Equipo de pedidos, vencimientos y tareas recurrentes
+        run: npm run db:test -- supabase/tests/equipo_pedidos.sql
+
       # Cómo lee el CRM el perfil según las migraciones que tenga la base (cliente de Supabase
       # falso, sin red): el sitio puede salir antes o después de una migración.
       - name: Lectura del perfil según migraciones

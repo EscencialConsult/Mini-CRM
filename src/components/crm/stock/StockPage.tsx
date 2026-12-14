@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-import { formatFecha, formatMoneda } from "../domain/format";
+import { formatFecha, formatMoneda, hoyIso } from "../domain/format";
 import { useCrmDataProvider } from "../providers/dataProvider";
 import { Pill } from "../shared/badges";
 import {
@@ -26,6 +26,11 @@ import {
   MovimientoDialog,
 } from "./Dialogos";
 import { ESTADOS_STOCK } from "./logica";
+import {
+  estadoVencimiento,
+  limitePorVencer,
+  textoVencimiento,
+} from "./vencimiento";
 import {
   FranjaResumen,
   NivelStock,
@@ -54,6 +59,15 @@ const PESTANAS: PestanaLista[] = [
     filtro: { "estado@in": "(bajo,sin_stock)", activo: true },
     orden: { field: "stock_actual", order: "ASC" },
     vacio: "No hay productos para reponer. Todo en orden.",
+  },
+  {
+    id: "por_vencer",
+    etiqueta: "Por vencer",
+    // Vencidos y los que vencen en los próximos días; uno inactivo no avisa
+    filtro: { "vence_en@lte": limitePorVencer(), activo: true },
+    orden: { field: "vence_en", order: "ASC" },
+    vacio:
+      "No hay mercadería vencida ni por vencer. La fecha de vencimiento se carga en cada producto (Productos → «Vence»).",
   },
   {
     id: "sin_stock",
@@ -162,6 +176,34 @@ const crearColumnas = (
       ) : (
         <span className="text-muted-foreground">—</span>
       ),
+  },
+  {
+    id: "vence",
+    encabezado: "Vence",
+    orden: "vence_en",
+    etiquetaTarjeta: "Vence",
+    celda: (p) => {
+      if (!p.vence_en) return <span className="text-muted-foreground">—</span>;
+      const hoy = hoyIso();
+      const estado = estadoVencimiento(p.vence_en, hoy);
+      return (
+        <span className="block">
+          {formatFecha(p.vence_en)}
+          <Pill
+            tono={
+              estado === "vencido"
+                ? "peligro"
+                : estado === "por_vencer"
+                  ? "aviso"
+                  : "neutro"
+            }
+            className="mt-0.5"
+          >
+            {textoVencimiento(p.vence_en, hoy)}
+          </Pill>
+        </span>
+      );
+    },
   },
   {
     id: "ultimo",

@@ -21,6 +21,7 @@ import { RecordDialog } from "../shared/RecordDialog";
 import { DialogoCargando } from "../shared/RecordFormDialog";
 import { useRefrescarDatos } from "../shared/useRefrescarDatos";
 import { CambiarEstadoPedido } from "./CambiarEstadoPedido";
+import { EquipoPedido } from "./EquipoPedido";
 import { fechaEntregaPedido } from "./fechaEntrega";
 import { EntregaCelda } from "./PedidoList";
 import { PedidoHistorial } from "./PedidoHistorial";
@@ -154,6 +155,10 @@ export const PedidoDetalleDialog = ({
                 Un pedido cancelado no suma a Ventas.
               </p>
             )}
+          </Seccion>
+
+          <Seccion titulo="Equipo y tiempos">
+            <EquipoPedido pedido={pedido} alCambiar={() => void refetch()} />
           </Seccion>
 
           <Seccion titulo="Entrega">

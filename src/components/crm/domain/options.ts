@@ -8,6 +8,7 @@ import type {
   Etapa,
   MotivoPerdida,
   OrigenPedido,
+  RepeticionTarea,
   Resultado,
   Rol,
   TipoActividad,
@@ -197,3 +198,17 @@ export const nombreDe = <T extends string>(
 
 export const probabilidadDeEtapa = (etapa: Etapa): number =>
   ETAPAS.find((opcion) => opcion.id === etapa)?.probabilidad ?? 0;
+
+/** Cada cuánto se repite una tarea: al completarla nace la siguiente. */
+export const REPETICIONES_TAREA: Opcion<string>[] = [
+  { id: "diaria", name: "Todos los días" },
+  { id: "semanal", name: "Todas las semanas" },
+  { id: "mensual", name: "Todos los meses" },
+];
+
+/** Cómo se lee en el listado de tareas. */
+export const TEXTO_REPETICION: Record<RepeticionTarea, string> = {
+  diaria: "Se repite todos los días",
+  semanal: "Se repite todas las semanas",
+  mensual: "Se repite todos los meses",
+};

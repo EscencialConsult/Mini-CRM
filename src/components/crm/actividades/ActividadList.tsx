@@ -1,4 +1,4 @@
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Plus, Repeat } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { formatFechaHora, formatNumero } from "../domain/format";
-import { TIPOS_ACTIVIDAD } from "../domain/options";
+import { TEXTO_REPETICION, TIPOS_ACTIVIDAD } from "../domain/options";
 import type { Actividad } from "../domain/types";
 import { useCrmIdentity } from "../providers/authProvider";
 import { Pill } from "../shared/badges";
@@ -67,6 +67,12 @@ const columnas: ColumnaLista<Actividad>[] = [
     celda: (actividad) => (
       <span className="block">
         {actividad.titulo}
+        {actividad.repite && (
+          <span className="mt-0.5 flex items-center gap-1 text-xs font-normal text-muted-foreground">
+            <Repeat aria-hidden className="size-3" />
+            {TEXTO_REPETICION[actividad.repite]}
+          </span>
+        )}
         {actividad.oportunidad_nombre && (
           <span className="block text-xs font-normal text-muted-foreground">
             {actividad.oportunidad_nombre}

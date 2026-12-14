@@ -17,7 +17,9 @@ import type { Cliente, EntregaPedido, Pedido } from "../domain/types";
 import { LINEA_VACIA } from "../oportunidades/lineasProductos";
 import { LineasProductosInput } from "../oportunidades/LineasProductosInput";
 import { RecordFormDialog } from "../shared/RecordFormDialog";
+import { SelectInputOpcional } from "../shared/SelectInputOpcional";
 import { SeccionFormulario } from "../shared/SeccionFormulario";
+import { useUsuarios } from "../shared/useUsuarios";
 
 const aNulo = (valor: string): string | null => valor.trim() || null;
 
@@ -54,6 +56,7 @@ const CamposPedido = () => {
   const entrega = useWatch({ name: "tipo_entrega" }) as
     EntregaPedido | null | undefined;
   const direccionDelCliente = useDireccionSugerida(entrega);
+  const { opcionesActivas } = useUsuarios();
 
   return (
     <>
@@ -106,6 +109,23 @@ const CamposPedido = () => {
 
       <SeccionFormulario titulo="Productos">
         <LineasProductosInput />
+      </SeccionFormulario>
+
+      <SeccionFormulario titulo="Equipo">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectInputOpcional
+            source="armado_por"
+            label="Armado por"
+            choices={opcionesActivas}
+            helperText="Si lo dejás vacío, queda quien lo pase a «En preparación»."
+          />
+          <SelectInputOpcional
+            source="repartidor_id"
+            label="Repartidor"
+            choices={opcionesActivas}
+            helperText="Si lo dejás vacío, queda quien lo pase a «En camino»."
+          />
+        </div>
       </SeccionFormulario>
 
       <SeccionFormulario titulo="Nota">

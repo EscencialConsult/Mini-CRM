@@ -112,6 +112,8 @@ const RESOURCES: Record<string, ResourceConfig> = {
       "codigo",
       // Grant de columna en 20261211100000: la base las normaliza (sin repetidas, hasta 10)
       "etiquetas",
+      // Grant de columna en 20261214100000
+      "vence_en",
     ],
     // `busqueda` de productos_resumen incluye los dos códigos y los nombres de las etiquetas
     busqueda: "sin_tildes",
@@ -176,6 +178,9 @@ const RESOURCES: Record<string, ResourceConfig> = {
       "entrega_en",
       "productos",
       "nota",
+      // Grant de columna en 20261214100000: la base los completa al pasar a En preparación / En camino
+      "armado_por",
+      "repartidor_id",
     ],
     busqueda: "sin_tildes",
     lineasProductos: true,
@@ -207,6 +212,7 @@ const RESOURCES: Record<string, ResourceConfig> = {
       "fecha",
       "completada",
       "asignados",
+      "repite",
     ],
     busqueda: "sin_tildes",
     variosResponsables: true,

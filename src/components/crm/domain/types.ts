@@ -194,6 +194,8 @@ export interface Producto extends RaRecord<number>, Autoria {
   codigo?: string | null;
   /** Ids de sus etiquetas (hasta 10): quien lo pide por una landing o WhatsApp las recibe en su ficha. */
   etiquetas?: number[];
+  /** Vencimiento de la mercadería («YYYY-MM-DD»); null: no vence o no se controla. */
+  vence_en?: string | null;
   // Vista productos_resumen
   oportunidades?: number;
   pedidos?: number;
@@ -251,6 +253,8 @@ export interface Oportunidad extends RaRecord<number>, Autoria {
   canal_nombre?: string | null;
 }
 
+export type RepeticionTarea = "diaria" | "semanal" | "mensual";
+
 export interface Actividad extends RaRecord<number>, Autoria {
   tipo: TipoActividad;
   cliente_id: number;
@@ -262,6 +266,8 @@ export interface Actividad extends RaRecord<number>, Autoria {
   completada_en: string | null;
   /** Responsables, todos iguales (vacío: sin asignar). */
   asignados: string[];
+  /** Si se repite: al completarla nace la siguiente (la base la crea). */
+  repite?: RepeticionTarea | null;
   // Vista actividades_resumen
   cliente_nombre?: string;
   oportunidad_nombre?: string | null;
@@ -300,7 +306,12 @@ export interface Pedido extends RaRecord<number>, Autoria {
   telefono_whatsapp: string | null;
   prueba: boolean;
   entregado_en: string | null;
+  /** Quién arma el pedido y quién lo reparte (se completan solos al avanzar el estado). */
+  armado_por?: string | null;
+  repartidor_id?: string | null;
   // Vista pedidos_resumen
+  armado_por_nombre?: string | null;
+  repartidor_nombre?: string | null;
   cliente_nombre?: string;
   cliente_telefono?: string | null;
   /** La venta enlazada (solo la ve quien tiene Tablero o Ventas). */
@@ -381,6 +392,28 @@ export interface LandingEstadisticas {
     utm_campaign: string | null;
     creado_en: string;
   }[];
+}
+
+/** Lo que devuelve la función `panel_pedidos`; los tiempos van en segundos (null: sin datos). */
+export interface PanelPedidos {
+  total: number;
+  por_hora: { hora: number; pedidos: number }[];
+  armado: PersonaPedidos[];
+  reparto: PersonaPedidos[];
+  promedios: {
+    espera: number | null;
+    armado: number | null;
+    total: number | null;
+  };
+  /** Lo que está en curso ahora, sin importar el período. */
+  en_curso: { nuevo: number; en_preparacion: number; salida: number };
+}
+
+export interface PersonaPedidos {
+  usuario_id: string;
+  nombre: string;
+  pedidos: number;
+  segundos_promedio: number | null;
 }
 
 export interface PanelIndicadores {

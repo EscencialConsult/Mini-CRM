@@ -258,6 +258,9 @@ const casos = [
           "ventas_monto",
           "clientes_contactados",
           "tareas_completadas",
+          // 20261214110000_objetivos_pedidos.sql
+          "pedidos_entregados",
+          "pedidos_en_horario",
         ],
       );
       assert.deepEqual(
