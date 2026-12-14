@@ -49,6 +49,10 @@ jobs:
       - name: Última compra
         run: npm run test:compra
 
+      # Carga de plantillas a Meta desde el formulario del cliente (contra un Kapso falso, sin red)
+      - name: Plantillas de WhatsApp
+        run: npm run test:plantillas
+
       # Solo frena una vulnerabilidad crítica en lo que llega a producción. Las altas
       # que hay hoy (query-string, por ra-core) son de denegación de servicio en el navegador.
       - name: Vulnerabilidades en dependencias de producción
