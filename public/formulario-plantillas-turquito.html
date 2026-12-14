@@ -9,18 +9,17 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* Una sola columna angosta, un paso por pantalla. Verde profundo de acento y globos con los colores de WhatsApp. */
 :root {
-  --bg: #f1f4f3; --surface: #ffffff; --ink: #14211d; --muted: #55665f; --line: #d8e1de;
+  --bg: #f1f4f3; --surface: #ffffff; --ink: #14211d; --muted: #4f605a; --line: #d3ddd9;
   --accent: #0f6b57; --accent-ink: #ffffff; --accent-soft: #e0f0eb;
-  --mkt: #9a4a07; --mkt-soft: #fbeedd; --warn: #a3270f; --warn-soft: #fbe5e0;
+  --mkt: #8f4306; --mkt-soft: #fbeedd; --warn: #a3270f; --warn-soft: #fbe5e0;
   --chat-bg: #efeae2; --bubble: #d9fdd3; --bubble-ink: #111b21; --bubble-btn: #0a7d6b; --var: #fff3a3;
   --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --font-body: "Public Sans", "Segoe UI", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0d1412; --surface: #151f1c; --ink: #e8efec; --muted: #9db0a9; --line: #26352f;
+    --bg: #0d1412; --surface: #151f1c; --ink: #e8efec; --muted: #a3b5ae; --line: #2a3a34;
     --accent: #3fbf9f; --accent-ink: #04130f; --accent-soft: #163a31;
     --mkt: #f0a35c; --mkt-soft: #3a2713; --warn: #ff9a85; --warn-soft: #3b1a14;
     --chat-bg: #0b141a; --bubble: #005c4b; --bubble-ink: #e9edef; --bubble-btn: #53bdeb; --var: #6b5d00;
@@ -28,170 +27,190 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--font-body); }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--font-body); -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
-h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.15; }
-h1 { font-size: clamp(1.7rem, 5.5vw, 2.3rem); }
-h2 { font-size: 1.45rem; }
-h3 { font-size: 1.05rem; }
-p { margin: 0; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(1.8rem, 6vw, 2.4rem); }
+h2 { font-size: 1.5rem; }
+h3 { font-size: 1.1rem; }
+p, li, dd, label, small, .cuando { margin: 0; text-wrap: pretty; }
 .muted { color: var(--muted); }
-.small { font-size: 0.875rem; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.small { font-size: 0.9rem; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 h1:focus, h2:focus { outline: none; }
 
-.app { max-width: 760px; margin: 0 auto; padding: 16px 16px 120px; display: flex; flex-direction: column; gap: 20px; }
+.app { max-width: 720px; margin: 0 auto; padding: 18px 16px 130px; display: flex; flex-direction: column; gap: 22px; }
 .marca { display: flex; align-items: center; gap: 10px; font: 700 1rem var(--font-display); }
 .marca i { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: inline-block; position: relative; }
-.marca i::after { content: ""; position: absolute; left: 9px; top: 7px; width: 10px; height: 8px; border: 2px solid var(--accent-ink); border-radius: 4px; }
+.marca i::after { content: ""; position: absolute; left: 8px; top: 7px; width: 10px; height: 8px; border: 2px solid var(--accent-ink); border-radius: 4px; }
 
-.progreso { display: flex; flex-direction: column; gap: 8px; }
-.progreso .barra { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; }
-.progreso .barra span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .25s; }
-.progreso .txt { display: flex; justify-content: space-between; font-size: 0.875rem; color: var(--muted); }
+/* Pasos */
+.pasos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pasos li { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--muted); text-align: center; }
+.pasos .bolita { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 700 0.95rem var(--font-display); border: 2px solid var(--line); background: var(--surface); }
+.pasos li.actual { color: var(--ink); font-weight: 600; }
+.pasos li.actual .bolita { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.pasos li.hecho .bolita { border-color: var(--accent); color: var(--accent); }
+.pasos li.hecho .bolita::before { content: "✓"; }
+.pasos li.hecho .bolita span { display: none; }
 
 .paso { display: flex; flex-direction: column; gap: 18px; }
-[hidden] { display: none !important; }
+.lead { font-size: 1.1rem; }
 .guia { background: var(--accent-soft); border-radius: 14px; padding: 14px 16px; display: grid; gap: 4px; }
 .guia strong { color: var(--accent); }
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 14px; }
-.campos { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-label.campo { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 0.95rem; }
-label.campo small { font-weight: 400; color: var(--muted); font-size: 0.85rem; }
-label.campo .req { color: var(--warn); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 16px; }
+.campos { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+label.campo { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+label.campo small { font-weight: 400; color: var(--muted); font-size: 0.9rem; }
+label.campo .req { color: var(--warn); font-weight: 400; font-size: 0.9rem; }
+label.campo.error input, label.campo.error select { border-color: var(--warn); }
 input[type=text], input[type=tel], select, textarea {
-  width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  width: 100%; min-height: 50px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--bg); color: var(--ink); font: 400 1rem var(--font-body);
 }
-textarea { resize: vertical; line-height: 1.45; }
+textarea { resize: vertical; line-height: 1.5; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
 
-button.btn, a.btn { min-height: 48px; padding: 10px 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 600 1rem var(--font-body); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+button.btn, a.btn { min-height: 50px; padding: 10px 22px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 600 1rem var(--font-body); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 button.btn:hover, a.btn:hover { border-color: var(--accent); }
 .btn.primario { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.grande { min-height: 56px; padding: 12px 30px; font-size: 1.1rem; }
 .btn[disabled] { opacity: .6; cursor: progress; }
-.barra-acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
 /* Bienvenida */
-.tarjetas { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.tarjeta { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 4px; align-content: start; }
-.tarjeta b { font-family: var(--font-display); font-size: 1.05rem; }
-.num { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font: 700 0.95rem var(--font-display); margin-bottom: 4px; }
-details.glosario { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px 16px; }
-details.glosario summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
-details.glosario dl { margin: 0 0 12px; display: grid; gap: 10px; }
+.hero { display: grid; gap: 14px; }
+.globos { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.tarjeta { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 6px; align-content: start; }
+.tarjeta b { font-family: var(--font-display); font-size: 1.08rem; text-wrap: balance; }
+.num { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font: 700 1rem var(--font-display); margin-bottom: 4px; }
+details.glosario { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 2px 16px; }
+details.glosario summary { min-height: 52px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+details.glosario dl { margin: 0 0 14px; display: grid; gap: 12px; }
 details.glosario dt { font-weight: 600; }
 details.glosario dd { margin: 0; color: var(--muted); }
 
 /* Casos */
-.pill { display: inline-flex; font: 600 0.78rem var(--font-body); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.pill { display: inline-flex; font: 600 0.8rem var(--font-body); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
 .pill.util { background: var(--accent-soft); color: var(--accent); }
 .pill.mkt { background: var(--mkt-soft); color: var(--mkt); }
 .pill.rec { border: 1px solid var(--accent); color: var(--accent); }
-.grupo-titulo { display: grid; gap: 4px; margin-top: 8px; }
-.caso { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-.caso.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-.caso-cab { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; }
-.caso-cab input[type=checkbox] { width: 26px; height: 26px; margin-top: 2px; accent-color: var(--accent); flex: none; cursor: pointer; }
-.caso-cab label { display: flex; flex-direction: column; gap: 6px; cursor: pointer; min-width: 0; flex: 1; }
-.caso-cab .t { font: 700 1.05rem var(--font-display); }
-.caso-cab .cuando { color: var(--muted); font-size: 0.92rem; }
-.etiquetas { display: flex; gap: 6px; flex-wrap: wrap; }
-.caso-cuerpo { display: grid; gap: 14px; padding: 0 16px 16px; }
-.editor { display: grid; gap: 12px; }
-.caso:not(.on) .editor { display: none; }
+.grupo-titulo { display: grid; gap: 4px; margin-top: 10px; }
+.caso { background: var(--surface); border: 2px solid var(--line); border-radius: 16px; padding: 16px; display: grid; gap: 14px; }
+.caso.on { border-color: var(--accent); }
+.caso .t { font: 700 1.15rem var(--font-display); text-wrap: balance; }
+.caso .cuando { color: var(--muted); font-size: 0.95rem; }
+.etiquetas { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
 .chat { background: var(--chat-bg); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
-.chat .rotulo { font-size: 0.75rem; color: var(--muted); }
-.globo { background: var(--bubble); color: var(--bubble-ink); border-radius: 10px 10px 10px 2px; padding: 8px 10px 6px; max-width: 94%; align-self: flex-start; font-size: 0.95rem; line-height: 1.4; box-shadow: 0 1px 1px rgba(0,0,0,.12); overflow-wrap: anywhere; }
+.chat .rotulo { font-size: 0.78rem; color: var(--muted); }
+.globo { background: var(--bubble); color: var(--bubble-ink); border-radius: 10px 10px 10px 2px; padding: 8px 10px 6px; max-width: 94%; align-self: flex-start; font-size: 0.95rem; line-height: 1.45; box-shadow: 0 1px 1px rgba(0,0,0,.12); overflow-wrap: anywhere; text-wrap: pretty; }
 .globo mark { background: var(--var); color: inherit; border-radius: 3px; padding: 0 2px; }
 .globo .hora { display: block; text-align: right; font-size: 0.7rem; opacity: .6; margin-top: 2px; }
 .chat-botones { display: flex; flex-direction: column; gap: 4px; max-width: 94%; }
 .chat-botones span { background: var(--bubble); color: var(--bubble-btn); text-align: center; border-radius: 8px; padding: 8px; font-weight: 600; font-size: 0.9rem; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
-.vars { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.vars button { min-height: 40px; padding: 4px 12px; border-radius: 999px; border: 1px dashed var(--accent); background: var(--accent-soft); color: var(--accent); font: 600 0.85rem var(--font-body); cursor: pointer; }
-.contador { font-size: 0.82rem; color: var(--muted); text-align: right; }
-.aviso { background: var(--mkt-soft); color: var(--mkt); border-radius: 10px; padding: 8px 12px; font-size: 0.9rem; }
+button.elegir { width: 100%; min-height: 54px; border-radius: 12px; border: 2px solid var(--accent); background: var(--surface); color: var(--accent); font: 700 1.05rem var(--font-body); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; }
+button.elegir[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+button.elegir .tilde { width: 24px; height: 24px; border-radius: 50%; border: 2px solid currentColor; display: grid; place-items: center; font-size: 0.85rem; }
+button.elegir[aria-pressed="true"] .tilde::before { content: "✓"; }
+details.editar { border-top: 1px solid var(--line); padding-top: 4px; }
+details.editar summary { min-height: 50px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--accent); }
+.caso:not(.on) details.editar { display: none; }
+details summary { list-style: none; justify-content: space-between; gap: 10px; }
+details summary::-webkit-details-marker { display: none; }
+details summary::after { content: "▾"; font-size: 1.1rem; transition: transform .15s; }
+details[open] > summary::after { transform: rotate(180deg); }
+.editor { display: grid; gap: 14px; padding-bottom: 4px; }
+.vars { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.vars > span { width: 100%; }
+.vars button { min-height: 42px; padding: 4px 14px; border-radius: 999px; border: 1px dashed var(--accent); background: var(--accent-soft); color: var(--accent); font: 600 0.88rem var(--font-body); cursor: pointer; }
+.contador { font-size: 0.85rem; color: var(--muted); text-align: right; }
+.aviso { background: var(--mkt-soft); color: var(--mkt); border-radius: 10px; padding: 10px 14px; font-size: 0.95rem; }
 .aviso.error { background: var(--warn-soft); color: var(--warn); }
-.botones-edit { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
-.ayuda-editar { font-size: 0.9rem; color: var(--muted); }
+.botones-edit { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 
+/* Envío */
+.lista-elegidos { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.lista-elegidos li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
+.lista-elegidos b { font-family: var(--font-display); }
+.siguientes { margin: 0; padding-left: 1.3em; display: grid; gap: 8px; }
 .estado { font-weight: 600; }
 .estado.ok { color: var(--accent); }
 .estado.falta { color: var(--warn); }
-.resumen-box { min-height: 260px; font: 0.82rem/1.45 ui-monospace, Consolas, monospace; }
-.gracias { text-align: center; display: grid; gap: 12px; justify-items: center; padding: 28px 16px; }
-.gracias .tilde { width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 2rem; }
+.resumen-box { min-height: 240px; font: 0.82rem/1.45 ui-monospace, Consolas, monospace; }
+.gracias { text-align: center; display: grid; gap: 14px; justify-items: center; padding: 28px 8px; }
+.gracias .tilde { width: 68px; height: 68px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 2rem; }
+.gracias p { max-width: 34em; }
 
 .fija { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); z-index: 5; }
-.fija > div { max-width: 760px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fija > div { max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+.fija .resumen-mini { font-size: 0.95rem; color: var(--muted); flex: 1; text-align: center; }
+.fija .resumen-mini strong { color: var(--ink); font-family: var(--font-display); font-size: 1.1rem; }
 .fija #b-sig { margin-left: auto; }
-.fija .resumen-mini { font-size: 0.9rem; color: var(--muted); }
-.fija .resumen-mini strong { color: var(--ink); font-family: var(--font-display); }
 </style>
 </head>
 <body>
 <div class="app">
   <div class="marca"><i aria-hidden="true"></i><span>El Turquito · WhatsApp</span></div>
 
-  <div class="progreso" id="progreso" hidden>
-    <div class="barra" aria-hidden="true"><span id="progreso-barra" style="width:0"></span></div>
-    <div class="txt"><span id="progreso-txt">Paso 1 de 4</span><span>Se guarda solo en este teléfono</span></div>
-  </div>
+  <ol class="pasos" id="pasos" aria-label="Pasos" hidden>
+    <li><span class="bolita"><span>1</span></span>El negocio</li>
+    <li><span class="bolita"><span>2</span></span>Mensajes</li>
+    <li><span class="bolita"><span>3</span></span>Preguntas</li>
+    <li><span class="bolita"><span>4</span></span>Enviar</li>
+  </ol>
 
   <!-- 0. Bienvenida -->
   <section class="paso" data-paso="0" aria-labelledby="h-0">
-    <h1 id="h-0" tabindex="-1">Vamos a dejar listos los mensajes automáticos de WhatsApp</h1>
-    <p>Hoy El Turquito no puede escribirle primero a un cliente por WhatsApp. Meta, la empresa dueña de WhatsApp, pide que esos mensajes estén <strong>aprobados de antemano</strong>. A esos mensajes aprobados se los llama <strong>plantillas</strong>.</p>
+    <div class="hero">
+      <h1 id="h-0" tabindex="-1">Mensajes de WhatsApp para los clientes de El Turquito</h1>
+      <p class="lead">WhatsApp solo deja escribirle primero a un cliente con mensajes que Meta aprobó de antemano. Esos mensajes se llaman <strong>plantillas</strong>. Elegí cuáles querés y nosotros pedimos la aprobación.</p>
+      <div class="acciones"><button type="button" class="btn primario grande" id="b-empezar">Empezar</button></div>
+      <p class="small muted">Tarda unos 10 minutos. No se envía nada a ningún cliente desde esta página.</p>
+    </div>
     <div class="chat" aria-label="Ejemplo de plantilla">
-      <span class="rotulo">Así lo recibe un cliente en su celular</span>
+      <span class="rotulo">Así recibe un cliente una plantilla en su celular</span>
       <div class="globo">Hola <mark>María</mark>, tu pedido #<mark>1042</mark> está en camino. Llega aproximadamente a las <mark>14:30</mark>.<span class="hora">10:42</span></div>
-      <span class="rotulo">Lo amarillo cambia en cada pedido: es lo que llamamos «dato variable».</span>
+      <span class="rotulo">Lo amarillo es el «dato variable»: cambia en cada mensaje.</span>
     </div>
-    <h2>Con las plantillas van a poder</h2>
-    <div class="tarjetas">
-      <div class="tarjeta"><b>Avisar cómo va el pedido</b><span class="muted">Recibido, en camino, listo para retirar, entregado. El cliente deja de preguntar.</span></div>
-      <div class="tarjeta"><b>Mandar ofertas</b><span class="muted">Solo a quienes aceptaron recibirlas. Por ejemplo, las ofertas de la semana.</span></div>
-      <div class="tarjeta"><b>Escribir después de 24 horas</b><span class="muted">Pasado un día de la última charla, WhatsApp solo deja mandar plantillas aprobadas.</span></div>
+    <h2>Cómo funciona</h2>
+    <div class="globos">
+      <div class="tarjeta"><span class="num">1</span><b>Elegís los mensajes</b><span class="muted">Marcás los que les sirven. Si querés, cambiás el texto.</span></div>
+      <div class="tarjeta"><span class="num">2</span><b>Respondés unas preguntas</b><span class="muted">Si no sabés alguna, la dejás en blanco.</span></div>
+      <div class="tarjeta"><span class="num">3</span><b>Nosotros los cargamos en Meta</b><span class="muted">Meta revisa cada plantilla. Puede tardar hasta 24 horas y puede pedir cambios.</span></div>
     </div>
-    <h2>Qué te pedimos</h2>
-    <div class="tarjetas">
-      <div class="tarjeta"><span class="num">1</span><b>Datos del negocio</b><span class="muted">Quién responde y cómo les hablan a sus clientes.</span></div>
-      <div class="tarjeta"><span class="num">2</span><b>Elegir mensajes</b><span class="muted">Marcás los que les sirven y cambiás el texto si quieren.</span></div>
-      <div class="tarjeta"><span class="num">3</span><b>Unas preguntas</b><span class="muted">Para dejar todo bien configurado. Podés saltear las que no sepas.</span></div>
-      <div class="tarjeta"><span class="num">4</span><b>Enviar</b><span class="muted">Un botón y nos llega todo.</span></div>
-    </div>
-    <div class="guia"><strong>Tranquilo, no se manda nada a ningún cliente.</strong><span>Esto es solo para configurar. No hay respuestas incorrectas, tarda unos 10 minutos y podés cortar y seguir después: lo que escribas se guarda solo en este teléfono.</span></div>
+    <div class="guia"><strong>Podés cortar y seguir después</strong><span>Lo que escribas queda guardado en este navegador. Si volvés a abrir este link desde el mismo teléfono, seguís donde dejaste.</span></div>
     <details class="glosario">
       <summary>Palabras que vas a ver</summary>
       <dl>
-        <div><dt>Plantilla</dt><dd>Un mensaje escrito de antemano y aprobado por Meta. Es lo único que se puede mandar fuera de las 24 horas.</dd></div>
+        <div><dt>Plantilla</dt><dd>Un mensaje escrito de antemano y aprobado por Meta. Es lo único que se puede mandar cuando pasaron más de 24 horas desde la última charla con el cliente.</dd></div>
         <div><dt>Dato variable</dt><dd>La parte del mensaje que cambia en cada envío, como el nombre o el número de pedido. Se ve resaltada en amarillo.</dd></div>
-        <div><dt>Utilidad</dt><dd>Mensaje sobre un pedido que el cliente ya hizo. Es el tipo más fácil de aprobar.</dd></div>
-        <div><dt>Marketing</dt><dd>Ofertas y novedades. Solo se mandan a quienes dieron permiso.</dd></div>
+        <div><dt>Utilidad</dt><dd>Mensaje sobre un pedido que el cliente ya hizo.</dd></div>
+        <div><dt>Marketing</dt><dd>Ofertas y novedades. Solo se mandan a quienes aceptaron recibirlas. Meta cobra cada mensaje de plantilla que se envía.</dd></div>
         <div><dt>Botón de respuesta</dt><dd>Un botón debajo del mensaje para que el cliente conteste con un toque, por ejemplo «Sí, quiero».</dd></div>
-        <div><dt>Meta</dt><dd>La empresa dueña de WhatsApp, Facebook e Instagram. Revisa y aprueba las plantillas, y suele tardar de unos minutos a un día.</dd></div>
+        <div><dt>Meta</dt><dd>La empresa dueña de WhatsApp. Es quien revisa y aprueba o rechaza cada plantilla.</dd></div>
       </dl>
     </details>
   </section>
 
   <!-- 1. El negocio -->
   <section class="paso" data-paso="1" hidden aria-labelledby="h-1">
-    <h2 id="h-1" tabindex="-1">1. Sobre el negocio</h2>
-    <div class="guia"><strong>Qué hacer acá</strong><span>Completá estos datos para que los mensajes suenen como El Turquito y sepamos con quién hablar si hay una duda.</span></div>
+    <h2 id="h-1" tabindex="-1">Contanos sobre el negocio</h2>
+    <p class="muted">Con esto escribimos los mensajes con el tono de El Turquito y sabemos con quién hablar si hay una duda.</p>
     <div class="panel">
       <div class="campos">
         <label class="campo" for="d-negocio">Nombre del negocio
           <input type="text" id="d-negocio" data-dato="negocio" value="El Turquito" autocomplete="organization">
         </label>
-        <label class="campo" for="d-quien">¿Quién responde esto? <span class="req" aria-hidden="true">*</span>
+        <label class="campo" id="l-quien" for="d-quien">¿Quién completa este formulario? <span class="req">(obligatorio)</span>
           <input type="text" id="d-quien" data-dato="quien" placeholder="Nombre y apellido" autocomplete="name">
         </label>
-        <label class="campo" for="d-cargo">Cargo o rol
+        <label class="campo" for="d-cargo">Cargo o rol <small>Opcional</small>
           <input type="text" id="d-cargo" data-dato="cargo" placeholder="Dueño, encargado, administración…">
         </label>
-        <label class="campo" for="d-contacto">Teléfono para consultas
-          <input type="tel" id="d-contacto" data-dato="contacto" placeholder="Por si hay que aclarar algo" autocomplete="tel">
+        <label class="campo" for="d-contacto">Teléfono para consultas <small>Opcional</small>
+          <input type="tel" id="d-contacto" data-dato="contacto" autocomplete="tel">
         </label>
         <label class="campo" for="d-trato">¿Cómo les hablan a los clientes?
           <select id="d-trato" data-dato="trato">
@@ -201,7 +220,7 @@ details.glosario dd { margin: 0; color: var(--muted); }
             <option>Mezcla, según el cliente</option>
           </select>
         </label>
-        <label class="campo" for="d-emojis">¿Usan emojis?
+        <label class="campo" for="d-emojis">¿Usan emojis en los mensajes?
           <select id="d-emojis" data-dato="emojis">
             <option value="">Elegí una opción</option>
             <option>Sí, varios</option>
@@ -215,62 +234,78 @@ details.glosario dd { margin: 0; color: var(--muted); }
 
   <!-- 2. Mensajes -->
   <section class="paso" data-paso="2" hidden aria-labelledby="h-2">
-    <h2 id="h-2" tabindex="-1">2. Elegí los mensajes</h2>
+    <h2 id="h-2" tabindex="-1">Elegí los mensajes que les sirven</h2>
     <div class="guia">
-      <strong>Qué hacer acá</strong>
-      <span>1) Tocá el cuadradito de los mensajes que les sirvan. 2) Si querés, cambiá el texto: te mostramos cómo lo ve el cliente. Los botones con «+» agregan un dato que cambia en cada pedido, como el nombre. 3) Si dudás, tocá «Marcar los recomendados» y listo, después lo ajustamos juntos.</span>
+      <strong>Cómo se hace</strong>
+      <span>En cada mensaje tocá «Elegir este mensaje». Si querés cambiar el texto, aparece la opción «Cambiar el texto». Los que no elijas quedan afuera.</span>
     </div>
-    <div class="barra-acciones">
-      <button type="button" class="btn" id="b-recomendadas">Marcar los recomendados</button>
-      <button type="button" class="btn" id="b-ninguna">Desmarcar todos</button>
+    <p class="muted">Estos son ejemplos para que te sea fácil decidir. Lo que se pueda automatizar desde el sistema lo coordinamos juntos después de que Meta apruebe las plantillas.</p>
+    <div class="acciones">
+      <button type="button" class="btn" id="b-recomendadas">Elegir los recomendados</button>
+      <button type="button" class="btn" id="b-ninguna">Quitar todos</button>
     </div>
-    <div id="casos" style="display:flex;flex-direction:column;gap:14px"></div>
+    <div id="casos" style="display:flex;flex-direction:column;gap:16px"></div>
   </section>
 
   <!-- 3. Preguntas -->
   <section class="paso" data-paso="3" hidden aria-labelledby="h-3">
-    <h2 id="h-3" tabindex="-1">3. Unas preguntas</h2>
-    <div class="guia"><strong>Qué hacer acá</strong><span>Respondé lo que sepas. Si no sabés algo, dejalo en blanco o elegí «No sé»: lo vemos después.</span></div>
+    <h2 id="h-3" tabindex="-1">Unas preguntas para dejar todo bien</h2>
+    <p class="muted">Respondé lo que sepas. Lo que no sepas, dejalo en blanco o elegí «No sé».</p>
     <div class="panel" id="preguntas"></div>
   </section>
 
   <!-- 4. Enviar -->
   <section class="paso" data-paso="4" hidden aria-labelledby="h-4">
     <div id="vista-envio" style="display:grid;gap:18px">
-      <h2 id="h-4" tabindex="-1">4. Revisá y enviá</h2>
-      <div class="guia"><strong>Qué hacer acá</strong><span>Mirá el resumen y tocá «Enviar mis respuestas». Si algo falta te lo marcamos. Podés volver a cualquier paso con «Atrás».</span></div>
+      <h2 id="h-4" tabindex="-1">Revisá y enviá</h2>
       <div class="panel">
         <p class="estado" id="estado-resumen" aria-live="polite"></p>
-        <label class="campo" for="texto-resumen">Resumen de lo que completaste
-          <textarea id="texto-resumen" class="resumen-box" readonly></textarea>
-        </label>
-        <div class="barra-acciones">
-          <button type="button" class="btn primario" id="b-enviar">Enviar mis respuestas</button>
+        <div id="faltas" class="acciones"></div>
+        <div>
+          <h3 style="margin-bottom:8px">Mensajes elegidos</h3>
+          <ul class="lista-elegidos" id="lista-elegidos"></ul>
         </div>
+        <details class="glosario" id="det-resumen" style="padding:0 14px">
+          <summary>Ver el texto completo que se envía</summary>
+          <label class="campo" for="texto-resumen" style="margin-bottom:14px"><span class="small muted" style="font-weight:400">Es una copia de todo lo que completaste.</span>
+            <textarea id="texto-resumen" class="resumen-box" readonly></textarea>
+          </label>
+        </details>
+        <div class="acciones"><button type="button" class="btn primario grande" id="b-enviar">Enviar mis respuestas</button></div>
         <p class="small" id="msg-envio" role="status"></p>
         <div id="plan-b" style="display:none;gap:10px">
-          <p class="small muted">Si no se pudo enviar, usá una de estas dos opciones y mandalo por WhatsApp a quien te pasó este link:</p>
-          <div class="barra-acciones">
+          <p class="small muted">Si no se pudo enviar, usá una de estas dos opciones y mandalo por WhatsApp a quien te pasó este link.</p>
+          <div class="acciones">
             <a class="btn" id="b-wa" href="https://wa.me/" target="_blank" rel="noopener">Abrir WhatsApp con el resumen</a>
             <button type="button" class="btn" id="b-copiar">Copiar resumen</button>
           </div>
         </div>
       </div>
+      <div class="panel">
+        <h3>Qué pasa después</h3>
+        <ol class="siguientes">
+          <li>Revisamos tus respuestas y ajustamos los textos para que Meta los acepte.</li>
+          <li>Cargamos las plantillas en Meta. Cada una puede tardar hasta 24 horas y Meta puede pedir cambios o rechazarla.</li>
+          <li>Con las aprobadas, definimos juntos cuáles se usan en el sistema y cómo.</li>
+        </ol>
+      </div>
     </div>
     <div class="gracias" id="vista-gracias" hidden>
       <div class="tilde" aria-hidden="true">✓</div>
-      <h2 id="h-gracias" tabindex="-1">¡Gracias! Recibimos tus respuestas</h2>
-      <p class="muted">Con esto cargamos las plantillas y las mandamos a aprobar a Meta. Te avisamos cuando estén listas o si necesitamos aclarar algo.</p>
+      <h2 id="h-gracias" tabindex="-1">Recibimos tus respuestas</h2>
+      <p class="muted">Las vamos a revisar para preparar las plantillas. Si necesitamos aclarar algo, nos comunicamos con la persona que completó el formulario.</p>
       <button type="button" class="btn" id="b-editar">Volver a editar</button>
     </div>
   </section>
+
+  <p class="aviso error" id="err-nav" role="alert" hidden></p>
 </div>
 
-<div class="fija" id="navegacion">
+<div class="fija" id="navegacion" hidden>
   <div>
-    <button type="button" class="btn" id="b-atras" hidden>Atrás</button>
+    <button type="button" class="btn" id="b-atras">Atrás</button>
     <span class="resumen-mini" id="mini" hidden><strong id="n-elegidas">0</strong> <span id="t-elegidas">mensajes elegidos</span></span>
-    <button type="button" class="btn primario" id="b-sig">Empezar</button>
+    <button type="button" class="btn primario" id="b-sig">Siguiente</button>
   </div>
 </div>
 
@@ -296,18 +331,18 @@ details.glosario dd { margin: 0; color: var(--muted); }
   var LIMITE_BOTON = 25;
   var PASOS = 5; // 0 bienvenida + 4
 
-  // Datos que cambian en cada envío. «ej» es el ejemplo que Meta ve al revisar.
+  // Datos que cambian en cada mensaje. «ej» es el ejemplo que ve Meta al revisar.
   var VARS = {
     nombre: { ej: "María", que: "Nombre del cliente" },
     pedido: { ej: "1042", que: "Número de pedido" },
     total: { ej: "$18.500", que: "Total del pedido" },
-    hora: { ej: "14:30", que: "Hora estimada de llegada" },
+    hora: { ej: "14:30", que: "Hora estimada" },
     local: { ej: "Calle Ejemplo 123", que: "Dirección del local" },
     hora_cierre: { ej: "21:00", que: "Hora de cierre" },
     direccion: { ej: "Calle Ejemplo 456", que: "Dirección de entrega" },
     producto: { ej: "tomate perita", que: "Producto" },
     precio: { ej: "$1.800 el kilo", que: "Precio" },
-    oferta: { ej: "banana $1.200 el kilo y 2x1 en lechuga", que: "Detalle de las ofertas" },
+    oferta: { ej: "banana $1.200 el kilo y 2x1 en lechuga", que: "Detalle de ofertas" },
     fecha: { ej: "jueves 18/12", que: "Fecha" },
     entrega: { ej: "miércoles 24/12", que: "Fecha de entrega" },
     horario: { ej: "8 a 13 h", que: "Horario" },
@@ -315,23 +350,23 @@ details.glosario dd { margin: 0; color: var(--muted); }
   };
 
   var CASOS = [
-    { id: "pedido_recibido", grupo: "util", rec: true, titulo: "Recibimos tu pedido", cuando: "En cuanto entra un pedido, por la landing o por WhatsApp.",
-      texto: "Hola {{nombre}}, recibimos tu pedido #{{pedido}} por {{total}}. Lo estamos revisando y te avisamos apenas empiece a prepararse.", botones: [] },
+    { id: "pedido_recibido", grupo: "util", rec: true, titulo: "Recibimos tu pedido", cuando: "Cuando entra un pedido, por la landing o por WhatsApp.",
+      texto: "Hola {{nombre}}, recibimos tu pedido #{{pedido}} por {{total}}. Lo estamos revisando y te avisamos cuando empiece a prepararse.", botones: [] },
     { id: "pedido_en_preparacion", grupo: "util", rec: false, titulo: "Tu pedido se está preparando", cuando: "Cuando el equipo empieza a armarlo.",
       texto: "Hola {{nombre}}, tu pedido #{{pedido}} ya se está preparando. Te avisamos cuando salga.", botones: [] },
     { id: "pedido_en_camino", grupo: "util", rec: true, titulo: "Tu pedido está en camino", cuando: "Cuando sale el repartidor.",
       texto: "Hola {{nombre}}, tu pedido #{{pedido}} está en camino. Llega aproximadamente a las {{hora}}.", botones: [] },
-    { id: "pedido_listo_para_retirar", grupo: "util", rec: true, titulo: "Tu pedido está listo para retirar", cuando: "Cuando el cliente elige retirar en el local y el pedido ya está armado.",
+    { id: "pedido_listo_para_retirar", grupo: "util", rec: true, titulo: "Tu pedido está listo para retirar", cuando: "Cuando el cliente retira en el local y el pedido ya está armado.",
       texto: "Hola {{nombre}}, tu pedido #{{pedido}} está listo para retirar en {{local}}. Te esperamos hasta las {{hora_cierre}}.", botones: [] },
     { id: "pedido_entregado", grupo: "util", rec: true, titulo: "Entregamos tu pedido", cuando: "Cuando se marca el pedido como entregado.",
-      texto: "Entregamos tu pedido #{{pedido}}. ¡Gracias por elegirnos, {{nombre}}! Si algo no estuvo bien, respondé este mensaje y lo resolvemos.", botones: [] },
-    { id: "pedido_demorado", grupo: "util", rec: false, titulo: "Aviso de demora", cuando: "En horas pico o si algo se complica, para que el cliente no tenga que preguntar.",
+      texto: "Entregamos tu pedido #{{pedido}}. Gracias por elegirnos, {{nombre}}. Si algo no estuvo bien, respondé este mensaje y lo revisamos.", botones: [] },
+    { id: "pedido_demorado", grupo: "util", rec: false, titulo: "Aviso de demora", cuando: "Si el pedido se demora más de lo previsto.",
       texto: "Hola {{nombre}}, tu pedido #{{pedido}} se demora un poco más de lo previsto. La nueva hora estimada es {{hora}}. Disculpá la molestia.", botones: [] },
     { id: "producto_faltante", grupo: "util", rec: false, titulo: "Falta un producto del pedido", cuando: "Cuando al armar el pedido no hay algún producto.",
       texto: "Hola {{nombre}}, en tu pedido #{{pedido}} no tenemos {{producto}}. ¿Querés que lo reemplacemos por algo parecido o lo sacamos del pedido?", botones: ["Reemplazar", "Sacarlo", "Llamame"] },
-    { id: "confirmar_direccion", grupo: "util", rec: false, titulo: "Confirmar la dirección de entrega", cuando: "Antes de salir, para evitar viajes en vano.",
+    { id: "confirmar_direccion", grupo: "util", rec: false, titulo: "Confirmar la dirección de entrega", cuando: "Antes de salir a entregar.",
       texto: "Para entregar tu pedido #{{pedido}} necesitamos confirmar la dirección: {{direccion}}. ¿Es correcta?", botones: ["Sí, es correcta", "Quiero cambiarla"] },
-    { id: "datos_de_pago", grupo: "util", rec: false, titulo: "Cómo pagar por transferencia", cuando: "Cuando el cliente paga por transferencia y hay que pasarle los datos.",
+    { id: "datos_de_pago", grupo: "util", rec: false, titulo: "Cómo pagar por transferencia", cuando: "Cuando el cliente paga por transferencia.",
       texto: "Para confirmar tu pedido #{{pedido}}, transferí {{total}} al alias {{alias}} y mandanos el comprobante por acá.", botones: [] },
     { id: "encuesta_de_entrega", grupo: "util", rec: false, titulo: "¿Cómo fue tu pedido?", cuando: "Un rato después de entregar. Meta puede tratarla como marketing.",
       texto: "Hola {{nombre}}, ¿cómo fue tu pedido #{{pedido}}? Tu opinión nos ayuda a mejorar.", botones: ["Excelente", "Bien", "Para mejorar"] },
@@ -339,35 +374,34 @@ details.glosario dd { margin: 0; color: var(--muted); }
     { id: "bienvenida_permiso", grupo: "mkt", rec: true, titulo: "Pedir permiso para mandar novedades", cuando: "La primera vez que alguien compra o escribe. Sin este permiso no se pueden mandar ofertas.",
       texto: "Hola {{nombre}}, soy de El Turquito. ¿Querés recibir por WhatsApp nuestras ofertas y novedades? Podés darte de baja cuando quieras.", botones: ["Sí, quiero", "No, gracias"] },
     { id: "ofertas_de_la_semana", grupo: "mkt", rec: true, titulo: "Ofertas de la semana", cuando: "Una vez por semana, a quienes aceptaron recibir novedades.",
-      texto: "Hola {{nombre}}, estas son las ofertas de la semana en El Turquito: {{oferta}}. Pedí por acá hasta el {{fecha}}.", botones: ["Quiero hacer un pedido", "No recibir más"] },
+      texto: "Hola {{nombre}}, estas son las ofertas de la semana en El Turquito: {{oferta}}. Válidas hasta el {{fecha}}.", botones: ["Quiero hacer un pedido", "No recibir más"] },
     { id: "mercaderia_fresca", grupo: "mkt", rec: false, titulo: "Llegó mercadería fresca", cuando: "Cuando entra verdura, fruta o fiambre de temporada.",
       texto: "Hola {{nombre}}, hoy llegó {{producto}} fresco a {{precio}}. ¿Te lo sumamos a tu pedido?", botones: ["Sí, sumalo", "No, gracias"] },
     { id: "volver_a_pedir", grupo: "mkt", rec: false, titulo: "Hace tiempo que no pedís", cuando: "A clientes que no compran hace un mes o más.",
-      texto: "Hola {{nombre}}, hace un tiempo que no pedís en El Turquito. ¿Te armamos tu pedido de siempre?", botones: ["Sí, armalo", "Ahora no"] },
+      texto: "Hola {{nombre}}, hace un tiempo que no pedís en El Turquito. ¿Querés que te armemos tu pedido de siempre?", botones: ["Sí, armalo", "Ahora no"] },
     { id: "pedidos_de_fiestas", grupo: "mkt", rec: false, titulo: "Pedidos para las fiestas", cuando: "Antes de Navidad, Año Nuevo y otras fechas fuertes.",
-      texto: "Hola {{nombre}}, para las fiestas hacé tu pedido hasta el {{fecha}} y te lo entregamos el {{entrega}}. Después se agota el cupo.", botones: ["Hacer mi pedido"] },
+      texto: "Hola {{nombre}}, para las fiestas podés hacer tu pedido hasta el {{fecha}} y recibirlo el {{entrega}}.", botones: ["Hacer mi pedido"] },
     { id: "horarios_especiales", grupo: "mkt", rec: false, titulo: "Horarios de feriados", cuando: "Antes de un feriado o un cambio de horario.",
-      texto: "Aviso de El Turquito: el {{fecha}} atendemos de {{horario}}. Pedí con tiempo y te lo llevamos.", botones: [] }
+      texto: "Aviso de El Turquito: el {{fecha}} atendemos de {{horario}}. Si querés hacer un pedido, hacelo con tiempo.", botones: [] }
   ];
 
   var PREGUNTAS = [
     { id: "pedidos_dia", tipo: "select", t: "¿Cuántos pedidos por WhatsApp reciben por día, más o menos?", op: ["Menos de 10", "Entre 10 y 30", "Entre 30 y 70", "Más de 70", "No sé"] },
     { id: "permiso", tipo: "select", t: "¿A cuántos clientes les pidieron permiso para mandarles ofertas por WhatsApp?", op: ["A ninguno todavía", "A menos de 100", "Entre 100 y 500", "A más de 500", "No sé"] },
-    { id: "permiso_como", tipo: "texto", t: "¿Cómo les pidieron permiso?", ayuda: "Por ejemplo: lo aceptaron en la página, se lo preguntamos en el mostrador, lo escribieron por WhatsApp." },
+    { id: "permiso_como", tipo: "texto", t: "¿Cómo les pidieron ese permiso?", ayuda: "Por ejemplo: lo aceptaron en la página, se lo preguntamos en el mostrador o lo escribieron por WhatsApp." },
     { id: "frecuencia", tipo: "select", t: "¿Cada cuánto quieren mandar ofertas?", op: ["Una vez por semana", "Cada 15 días", "Una vez por mes", "Solo en fechas especiales", "Todavía no lo definimos"] },
-    { id: "envios", tipo: "texto", t: "¿Hacen envíos? ¿A qué zonas y con qué costo?", ayuda: "Para que los avisos de «en camino» digan algo cierto." },
+    { id: "envios", tipo: "texto", t: "¿Hacen envíos? ¿A qué zonas y con qué costo?", ayuda: "Así los avisos de «en camino» dicen algo cierto." },
     { id: "horarios", tipo: "texto", t: "¿Cuáles son los horarios de atención, de entrega y de retiro?" },
     { id: "pagos", tipo: "texto", t: "¿Qué medios de pago aceptan?", ayuda: "Efectivo, transferencia, tarjeta, Mercado Pago. No escribas claves ni números de cuenta completos." },
-    { id: "web", tipo: "texto", t: "¿Tienen una página o catálogo para que el cliente haga el pedido?", ayuda: "Si hay un link, lo podemos poner como botón en las ofertas." },
+    { id: "web", tipo: "texto", t: "¿Tienen una página o catálogo para que el cliente haga el pedido?", ayuda: "Si hay un link, lo escribís acá." },
     { id: "aprueba", tipo: "texto", t: "¿Quién aprueba los textos antes de mandarlos a Meta?" },
-    { id: "verificado", tipo: "select", t: "¿El negocio está verificado en Meta Business (la verificación con documentos)?", op: ["Sí", "No", "No sé"] },
+    { id: "verificado", tipo: "select", t: "¿El negocio está verificado en Meta Business, la verificación con documentos?", op: ["Sí", "No", "No sé"] },
     { id: "acceso", tipo: "select", t: "¿Alguien del negocio puede entrar a Meta Business Suite como administrador?", op: ["Sí", "No", "No sé"] },
-    { id: "otros", tipo: "area", t: "¿Hay otro mensaje que hoy mandan a mano y quisieran automatizar?", ayuda: "Contanos la situación con tus palabras." },
+    { id: "otros", tipo: "area", t: "¿Hay otro mensaje que hoy mandan a mano y quisieran dejar preparado?", ayuda: "Contanos la situación con tus palabras." },
     { id: "comentarios", tipo: "area", t: "Comentarios o dudas" }
   ];
 
   var estado = { paso: 0, datos: { negocio: "El Turquito" }, casos: {}, resp: {} };
-  var ultimoEnviado = "";
 
   function cargar() {
     try {
@@ -376,7 +410,7 @@ details.glosario dd { margin: 0; color: var(--muted); }
         estado.datos = Object.assign(estado.datos, g.datos || {});
         estado.casos = g.casos || {};
         estado.resp = g.resp || {};
-        if (typeof g.paso === "number" && g.paso >= 0 && g.paso < PASOS) estado.paso = g.paso;
+        if (typeof g.paso === "number" && g.paso >= 0 && g.paso < PASOS - 1) estado.paso = g.paso;
       }
     } catch (e) { /* sin almacenamiento: se trabaja igual */ }
   }
@@ -385,6 +419,16 @@ details.glosario dd { margin: 0; color: var(--muted); }
   function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
   function $(sel, ctx) { return (ctx || document).querySelector(sel); }
   function $$(sel, ctx) { return Array.prototype.slice.call((ctx || document).querySelectorAll(sel)); }
+
+  // Une las dos últimas palabras con un espacio fijo para que ninguna línea termine con una palabra sola.
+  function sinHuerfanas(raiz) {
+    $$("p, dd, dt, small, h1, h2, h3, .cuando, .tarjeta span.muted, .tarjeta b, .guia span, .t, .rotulo, li, summary", raiz).forEach(function (el) {
+      if (el.children.length || el.hasAttribute("data-nb")) return;
+      var txt = el.textContent.trim();
+      var m = /^([\s\S]*\S) (\S+)$/.exec(txt);
+      if (m && txt.split(/\s+/).length >= 3) { el.textContent = m[1] + " " + m[2]; el.setAttribute("data-nb", "1"); }
+    });
+  }
 
   function caso(id) {
     var base = CASOS.filter(function (c) { return c.id === id; })[0];
@@ -408,13 +452,13 @@ details.glosario dd { margin: 0; color: var(--muted); }
   function avisosDe(c) {
     var out = [], t = c.texto;
     var desconocidas = variablesDe(t).filter(function (v) { return !VARS[v]; });
-    if (desconocidas.length) out.push({ error: true, t: "«{{" + desconocidas[0] + "}}» no está en la lista de datos. Usá los botones amarillos de abajo." });
+    if (desconocidas.length) out.push({ error: true, t: "«{{" + desconocidas[0] + "}}» no está en la lista de datos. Agregá los datos con los botones de «Cambiar el texto»." });
     if (!t.trim()) out.push({ error: true, t: "El mensaje no puede quedar vacío." });
     if (t.length > LIMITE_CUERPO) out.push({ error: true, t: "El texto pasa el máximo de " + LIMITE_CUERPO + " caracteres que acepta WhatsApp." });
     if (c.botones.some(function (b) { return b.length > LIMITE_BOTON; })) out.push({ error: true, t: "Un botón pasa los " + LIMITE_BOTON + " caracteres." });
-    if (/^\s*\{\{|\}\}\s*$/.test(t)) out.push({ error: true, t: "WhatsApp no deja empezar ni terminar el mensaje con un dato variable. Sumá una palabra antes o después." });
+    if (/^\s*\{\{|\}\}\s*$/.test(t)) out.push({ error: true, t: "WhatsApp no deja empezar ni terminar el mensaje con un dato variable. Agregá una palabra antes o después." });
     if (c.def.grupo === "util" && /(oferta|descuento|promo|2x1|gratis|aprovech)/i.test(t)) {
-      out.push({ error: false, t: "Este mensaje habla de ofertas. Meta puede tratarlo como marketing o rechazarlo si es un aviso de pedido. Si querés promocionar, elegí un mensaje de la sección «Novedades y ofertas»." });
+      out.push({ error: false, t: "Este mensaje habla de ofertas. Meta puede tratarlo como marketing o rechazarlo si es un aviso de pedido." });
     }
     return out;
   }
@@ -423,17 +467,19 @@ details.glosario dd { margin: 0; color: var(--muted); }
     var c = caso(id), card = $('[data-caso="' + id + '"]');
     if (!card) return;
     card.classList.toggle("on", c.on);
-    $("input[type=checkbox]", card).checked = c.on;
+    var b = $("button.elegir", card);
+    b.setAttribute("aria-pressed", c.on ? "true" : "false");
+    $(".elegir-txt", card).textContent = c.on ? "Elegido" : "Elegir este mensaje";
     $(".globo-txt", card).innerHTML = conEjemplos(c.texto) + '<span class="hora">10:42</span>';
-    $(".chat-botones", card).innerHTML = c.botones.filter(Boolean).map(function (b) { return "<span>" + esc(b) + "</span>"; }).join("");
+    $(".chat-botones", card).innerHTML = c.botones.filter(Boolean).map(function (x) { return "<span>" + esc(x) + "</span>"; }).join("");
     $(".contador", card).textContent = c.texto.length + " de " + LIMITE_CUERPO + " caracteres";
     $(".avisos", card).innerHTML = avisosDe(c).map(function (a) { return '<p class="aviso' + (a.error ? " error" : "") + '">' + esc(a.t) + "</p>"; }).join("");
   }
 
   function armarCasos() {
     var titulos = {
-      util: ["Avisos de un pedido", "Tipo «utilidad»: el cliente ya hizo un pedido y le contamos cómo va. Son los más fáciles de aprobar."],
-      mkt: ["Novedades y ofertas", "Tipo «marketing»: solo se mandan a quienes aceptaron recibirlas."]
+      util: ["Avisos de un pedido", "Para cuando el cliente ya hizo un pedido y queremos contarle cómo va. Meta los trata como mensajes de «utilidad»."],
+      mkt: ["Novedades y ofertas", "Solo se pueden mandar a clientes que aceptaron recibirlas. Meta los trata como «marketing»."]
     };
     var html = "", grupoActual = "";
     CASOS.forEach(function (d) {
@@ -441,22 +487,21 @@ details.glosario dd { margin: 0; color: var(--muted); }
         grupoActual = d.grupo;
         html += '<div class="grupo-titulo"><h3>' + titulos[d.grupo][0] + '</h3><p class="muted small">' + titulos[d.grupo][1] + "</p></div>";
       }
-      var c = caso(d.id);
       html += '<article class="caso" data-caso="' + d.id + '">' +
-        '<div class="caso-cab"><input type="checkbox" id="chk-' + d.id + '" aria-label="Quiero este mensaje">' +
-        '<label for="chk-' + d.id + '"><span class="etiquetas"><span class="pill ' + d.grupo + '">' + (d.grupo === "util" ? "Utilidad" : "Marketing") + "</span>" +
-        (d.rec ? '<span class="pill rec">Recomendado</span>' : "") + '</span><span class="t">' + esc(d.titulo) + '</span><span class="cuando">' + esc(d.cuando) + "</span></label></div>" +
-        '<div class="caso-cuerpo"><div class="chat" aria-label="Así lo vería el cliente"><span class="rotulo">Así lo ve el cliente</span><div class="globo"><span class="globo-txt"></span></div><div class="chat-botones"></div></div>' +
-        '<div class="editor"><p class="ayuda-editar">Marcaste este mensaje. Podés cambiar el texto o dejarlo así.</p>' +
-        '<label class="campo" for="txt-' + d.id + '">Texto del mensaje<small>Lo amarillo se completa solo con datos reales.</small><textarea id="txt-' + d.id + '" rows="4"></textarea></label>' +
-        '<div class="contador"></div>' +
-        '<div class="vars" role="group" aria-label="Agregar un dato al texto"><span class="small muted">Agregar dato:</span>' +
-        Object.keys(VARS).map(function (k) { return '<button type="button" data-var="' + k + '" title="' + esc(VARS[k].que) + ' (ej. ' + esc(VARS[k].ej) + ')">+ ' + esc(VARS[k].que) + "</button>"; }).join("") + "</div>" +
-        (d.botones.length ? '<div><p class="small" style="font-weight:600;margin-bottom:6px">Botones de respuesta <span class="muted" style="font-weight:400">(el cliente toca uno para contestar)</span></p><div class="botones-edit">' +
-          d.botones.map(function (_, i) { return '<input type="text" maxlength="40" aria-label="Botón ' + (i + 1) + '" data-boton="' + i + '">'; }).join("") + "</div></div>" : "") +
+        '<div><div class="etiquetas"><span class="pill ' + d.grupo + '">' + (d.grupo === "util" ? "Utilidad" : "Marketing") + "</span>" +
+        (d.rec ? '<span class="pill rec">Recomendado</span>' : "") + '</div><p class="t">' + esc(d.titulo) + '</p><p class="cuando">' + esc(d.cuando) + "</p></div>" +
+        '<div class="chat" aria-label="Así lo vería el cliente"><span class="rotulo">Así lo ve el cliente</span><div class="globo"><span class="globo-txt"></span></div><div class="chat-botones"></div></div>' +
+        '<button type="button" class="elegir" aria-pressed="false"><span class="tilde" aria-hidden="true"></span><span class="elegir-txt">Elegir este mensaje</span></button>' +
         '<div class="avisos"></div>' +
+        '<details class="editar"><summary>Cambiar el texto</summary><div class="editor">' +
+        '<label class="campo" for="txt-' + d.id + '">Texto del mensaje<small>Lo amarillo se completa solo con datos reales. Para sumar un dato, tocá un botón de abajo.</small><textarea id="txt-' + d.id + '" rows="5"></textarea></label>' +
+        '<div class="contador"></div>' +
+        '<div class="vars" role="group" aria-label="Agregar un dato al texto"><span class="small muted">Agregar un dato en el lugar del cursor:</span>' +
+        Object.keys(VARS).map(function (k) { return '<button type="button" data-var="' + k + '">+ ' + esc(VARS[k].que) + "</button>"; }).join("") + "</div>" +
+        (d.botones.length ? '<div><p class="small" style="font-weight:600;margin-bottom:6px">Botones de respuesta</p><div class="botones-edit">' +
+          d.botones.map(function (_, i) { return '<input type="text" maxlength="40" aria-label="Botón ' + (i + 1) + '" data-boton="' + i + '">'; }).join("") + "</div></div>" : "") +
         '<label class="campo" for="nota-' + d.id + '">¿Algo para tener en cuenta? <small>Opcional</small><input type="text" id="nota-' + d.id + '" placeholder="Por ejemplo: solo para pedidos con envío"></label>' +
-        "</div></div></article>";
+        "</div></details></article>";
     });
     $("#casos").innerHTML = html;
     CASOS.forEach(function (d) {
@@ -482,11 +527,12 @@ details.glosario dd { margin: 0; color: var(--muted); }
   }
 
   function elegidas() { return CASOS.filter(function (d) { return caso(d.id).on; }); }
+  function conErrores() { return elegidas().filter(function (d) { return avisosDe(caso(d.id)).some(function (a) { return a.error; }); }); }
 
   function resumenTexto() {
     var d = estado.datos, L = [];
     L.push("PLANTILLAS DE WHATSAPP · " + (d.negocio || "El Turquito"));
-    L.push("Responde: " + (d.quien || "(sin completar)") + (d.cargo ? " (" + d.cargo + ")" : "") + (d.contacto ? " · Tel. " + d.contacto : ""));
+    L.push("Completó: " + (d.quien || "(sin completar)") + (d.cargo ? " (" + d.cargo + ")" : "") + (d.contacto ? " · Tel. " + d.contacto : ""));
     L.push("Trato: " + (d.trato || "sin definir") + " · Emojis: " + (d.emojis || "sin definir"));
     L.push("");
     var el = elegidas();
@@ -509,38 +555,46 @@ details.glosario dd { margin: 0; color: var(--muted); }
     return L.join("\n");
   }
 
-  function hayErrores() { return elegidas().some(function (d) { return avisosDe(caso(d.id)).some(function (a) { return a.error; }); }); }
-
   function actualizarResumen() {
     var n = elegidas().length;
     $("#n-elegidas").textContent = n;
     $("#t-elegidas").textContent = n === 1 ? "mensaje elegido" : "mensajes elegidos";
     var txt = resumenTexto();
     $("#texto-resumen").value = txt;
-    var falta = [];
-    if (!(estado.datos.quien || "").trim()) falta.push("quién responde (paso 1)");
-    if (!n) falta.push("elegir al menos un mensaje (paso 2)");
+    var faltas = [], botones = "";
+    if (!(estado.datos.quien || "").trim()) { faltas.push("quién completa el formulario"); botones += '<button type="button" class="btn" data-ir="1">Completar el nombre</button>'; }
+    if (!n) { faltas.push("elegir al menos un mensaje"); botones += '<button type="button" class="btn" data-ir="2">Elegir mensajes</button>'; }
+    var err = conErrores();
+    if (n && err.length) { faltas.push("corregir " + (err.length === 1 ? "un mensaje con error" : err.length + " mensajes con error")); botones += '<button type="button" class="btn" data-ir="2">Corregir mensajes</button>'; }
     var el = $("#estado-resumen");
-    if (falta.length) { el.className = "estado falta"; el.textContent = "Todavía falta: " + falta.join(" y ") + "."; }
-    else if (hayErrores()) { el.className = "estado falta"; el.textContent = "Hay mensajes con errores marcados en rojo (paso 2). Corregilos para poder enviar."; }
-    else { el.className = "estado ok"; el.textContent = "Todo listo para enviar."; }
+    if (faltas.length) { el.className = "estado falta"; el.textContent = "Todavía falta: " + faltas.join(", ") + "."; }
+    else { el.className = "estado ok"; el.textContent = "Está todo listo para enviar."; }
+    $("#faltas").innerHTML = botones;
+    $("#lista-elegidos").innerHTML = n ? elegidas().map(function (d) { return "<li><b>" + esc(d.titulo) + "</b><span class=\"muted small\">" + (d.grupo === "util" ? "Utilidad" : "Marketing") + "</span></li>"; }).join("") : '<li class="muted">Todavía no elegiste ninguno.</li>';
     var enlace = "https://wa.me/?text=" + encodeURIComponent(txt);
     $("#b-wa").href = enlace.length > 6000 ? "https://wa.me/" : enlace;
   }
 
-  var TITULOS = ["Bienvenida", "El negocio", "Los mensajes", "Preguntas", "Enviar"];
+  function mostrarError(txt, campo) {
+    var e = $("#err-nav");
+    e.textContent = txt || ""; e.hidden = !txt;
+    if (txt) { e.scrollIntoView({ block: "center", behavior: "smooth" }); if (campo) campo.focus(); }
+  }
+
   function irAPaso(n) {
     estado.paso = Math.max(0, Math.min(PASOS - 1, n));
     guardar();
+    mostrarError("");
     $$("[data-paso]").forEach(function (s) { s.hidden = Number(s.getAttribute("data-paso")) !== estado.paso; });
-    $("#progreso").hidden = estado.paso === 0;
-    $("#progreso-barra").style.width = (estado.paso / (PASOS - 1) * 100) + "%";
-    $("#progreso-txt").textContent = "Paso " + estado.paso + " de " + (PASOS - 1) + " · " + TITULOS[estado.paso];
-    $("#b-atras").hidden = estado.paso === 0;
+    $("#pasos").hidden = estado.paso === 0;
+    $$("#pasos li").forEach(function (li, i) {
+      li.className = i + 1 < estado.paso ? "hecho" : i + 1 === estado.paso ? "actual" : "";
+      if (i + 1 === estado.paso) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+    });
+    $("#navegacion").hidden = estado.paso === 0;
     $("#mini").hidden = estado.paso !== 2;
-    var sig = $("#b-sig");
-    sig.hidden = estado.paso === PASOS - 1;
-    sig.textContent = estado.paso === 0 ? "Empezar" : estado.paso === PASOS - 2 ? "Revisar y enviar" : "Siguiente";
+    $("#b-sig").hidden = estado.paso === PASOS - 1;
+    $("#b-sig").textContent = estado.paso === PASOS - 2 ? "Revisar y enviar" : "Siguiente";
     if (estado.paso === PASOS - 1) { $("#vista-envio").hidden = false; $("#vista-gracias").hidden = true; }
     actualizarResumen();
     window.scrollTo(0, 0);
@@ -548,10 +602,29 @@ details.glosario dd { margin: 0; color: var(--muted); }
     if (h) h.focus({ preventScroll: true });
   }
 
+  function siguiente() {
+    if (estado.paso === 1 && !(estado.datos.quien || "").trim()) {
+      $("#l-quien").classList.add("error");
+      mostrarError("Escribí quién completa el formulario para poder seguir.", $("#d-quien"));
+      return;
+    }
+    if (estado.paso === 2) {
+      if (!elegidas().length) { mostrarError("Elegí al menos un mensaje. Si no sabés cuáles, tocá «Elegir los recomendados»."); return; }
+      var malos = conErrores();
+      if (malos.length) {
+        mostrarError("Hay un mensaje con un error marcado en rojo. Corregilo para seguir: «" + malos[0].titulo + "».");
+        var card = $('[data-caso="' + malos[0].id + '"]'); var det = $("details", card); if (det) det.open = true;
+        card.scrollIntoView({ block: "center" });
+        return;
+      }
+    }
+    irAPaso(estado.paso + 1);
+  }
+
   function enviar() {
     var btn = $("#b-enviar"), msg = $("#msg-envio");
     actualizarResumen();
-    if ($("#estado-resumen").className.indexOf("falta") >= 0) { msg.textContent = "Completá lo que falta y volvé a tocar «Enviar»."; return; }
+    if ($("#estado-resumen").className.indexOf("falta") >= 0) { msg.textContent = "Completá lo que falta con los botones de arriba y volvé a tocar «Enviar»."; return; }
     var d = estado.datos, f = document.forms["plantillas-turquito"];
     f.elements["negocio"].value = d.negocio || "";
     f.elements["quien"].value = d.quien || "";
@@ -564,7 +637,6 @@ details.glosario dd { margin: 0; color: var(--muted); }
     fetch(ENVIO, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: cuerpo })
       .then(function (r) {
         if (!r.ok) throw new Error("estado " + r.status);
-        ultimoEnviado = f.elements["resumen"].value;
         msg.textContent = "";
         $("#vista-envio").hidden = true; $("#vista-gracias").hidden = false;
         window.scrollTo(0, 0); $("#h-gracias").focus({ preventScroll: true });
@@ -581,10 +653,14 @@ details.glosario dd { margin: 0; color: var(--muted); }
     $$("[data-dato]").forEach(function (el) {
       var k = el.getAttribute("data-dato");
       if (estado.datos[k]) el.value = estado.datos[k];
-      el.addEventListener("input", function () { estado.datos[k] = el.value; guardar(); actualizarResumen(); });
+      el.addEventListener("input", function () {
+        estado.datos[k] = el.value; guardar(); actualizarResumen();
+        if (k === "quien" && el.value.trim()) { $("#l-quien").classList.remove("error"); mostrarError(""); }
+      });
     });
     armarPreguntas();
     armarCasos();
+    sinHuerfanas(document);
 
     document.addEventListener("input", function (e) {
       var t = e.target;
@@ -599,35 +675,41 @@ details.glosario dd { margin: 0; color: var(--muted); }
     });
     document.addEventListener("change", function (e) {
       var t = e.target;
-      if (t.getAttribute && t.getAttribute("data-resp")) { estado.resp[t.getAttribute("data-resp")] = t.value; guardar(); actualizarResumen(); return; }
-      if (t.matches && t.matches(".caso-cab input[type=checkbox]")) {
-        var id = t.closest("[data-caso]").getAttribute("data-caso");
-        setCaso(id, { on: t.checked }); pintarCaso(id); actualizarResumen();
-      }
+      if (t.getAttribute && t.getAttribute("data-resp")) { estado.resp[t.getAttribute("data-resp")] = t.value; guardar(); actualizarResumen(); }
     });
     document.addEventListener("click", function (e) {
-      var t = e.target.closest ? e.target.closest("button[data-var]") : null;
-      if (!t) return;
-      var card = t.closest("[data-caso]"), ta = $("textarea", card), id = card.getAttribute("data-caso");
+      var el = e.target.closest ? e.target : null;
+      if (!el) return;
+      var elegir = el.closest("button.elegir");
+      if (elegir) {
+        var cid = elegir.closest("[data-caso]").getAttribute("data-caso");
+        setCaso(cid, { on: !caso(cid).on }); pintarCaso(cid); actualizarResumen(); mostrarError("");
+        return;
+      }
+      var ir = el.closest("[data-ir]");
+      if (ir) { irAPaso(Number(ir.getAttribute("data-ir"))); return; }
+      var v = el.closest("button[data-var]");
+      if (!v) return;
+      var card = v.closest("[data-caso]"), ta = $("textarea", card), id = card.getAttribute("data-caso");
       var ini = ta.selectionStart == null ? ta.value.length : ta.selectionStart;
       var fin = ta.selectionEnd == null ? ini : ta.selectionEnd;
-      var ins = "{{" + t.getAttribute("data-var") + "}}";
+      var ins = "{{" + v.getAttribute("data-var") + "}}";
       ta.value = ta.value.slice(0, ini) + ins + ta.value.slice(fin);
       ta.focus(); ta.setSelectionRange(ini + ins.length, ini + ins.length);
       setCaso(id, { texto: ta.value }); pintarCaso(id); actualizarResumen();
     });
 
-    $("#b-sig").addEventListener("click", function () { irAPaso(estado.paso + 1); });
+    $("#b-empezar").addEventListener("click", function () { irAPaso(1); });
+    $("#b-sig").addEventListener("click", siguiente);
     $("#b-atras").addEventListener("click", function () { irAPaso(estado.paso - 1); });
-    $("#b-recomendadas").addEventListener("click", function () { CASOS.forEach(function (d) { setCaso(d.id, { on: d.rec }); pintarCaso(d.id); }); actualizarResumen(); });
+    $("#b-recomendadas").addEventListener("click", function () { CASOS.forEach(function (d) { setCaso(d.id, { on: d.rec }); pintarCaso(d.id); }); actualizarResumen(); mostrarError(""); });
     $("#b-ninguna").addEventListener("click", function () { CASOS.forEach(function (d) { setCaso(d.id, { on: false }); pintarCaso(d.id); }); actualizarResumen(); });
     $("#b-enviar").addEventListener("click", enviar);
     $("#b-editar").addEventListener("click", function () { irAPaso(1); });
     $("#b-copiar").addEventListener("click", function () {
       var ta = $("#texto-resumen"), msg = $("#msg-envio");
-      ta.focus(); ta.select();
       var ok = function () { msg.textContent = "Copiado. Pegalo en WhatsApp."; };
-      var mal = function () { msg.textContent = "No se pudo copiar solo: el texto quedó seleccionado, copialo a mano."; };
+      var mal = function () { msg.textContent = "No se pudo copiar solo. Abrí «Ver el texto completo que se envía», copialo a mano y pegalo en WhatsApp."; $("#det-resumen").open = true; };
       try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(ok, mal); else mal(); } catch (err) { mal(); }
     });
 
